@@ -5,6 +5,35 @@ from openai import OpenAI
 import os
 from dotenv import load_dotenv
 
+ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
+
+ENV_TEMPLATE = """\
+# Studio Manager environment config
+# Paste your live iCal (webcal://) feed URLs below for each calendar, then rerun.
+
+CAL_CONFIRMED=
+CAL_1ST=
+CAL_2ND=
+CAL_PERSONAL=
+
+# LM Studio local server API key (LM Studio > Developer > Local Server)
+LM_STUDIO_KEY=
+"""
+
+
+def ensure_env_file():
+    """If .env is missing, write a placeholder template next to the script
+    and stop, rather than failing later with a vague 'missing URL' error."""
+    if not os.path.exists(ENV_PATH):
+        with open(ENV_PATH, 'w') as f:
+            f.write(ENV_TEMPLATE)
+        print(f"\n📝 No .env file found — created one at:\n   {ENV_PATH}")
+        print("Fill in your calendar URLs and LM Studio key, then run this again.\n")
+        exit(1)
+
+
+ensure_env_file()
+
 # Load the variables from the .env file
 load_dotenv()
 
