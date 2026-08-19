@@ -1,3 +1,4 @@
+import re
 import requests
 from icalendar import Calendar
 from datetime import datetime, timedelta, date
@@ -82,6 +83,7 @@ STATUS_LABELS = {
     "2ND_OPTION": "Available (2nd optioned)",
 }
 
+
 def fetch_events_by_day():
     """
     Returns (events_by_day, failed_calendars).
@@ -129,16 +131,215 @@ def fetch_events_by_day():
     return events_by_day, failed_calendars
 
 
-def build_calendar_grid(events_by_day):
+# ------------------------------------------------------------------------------
+# QUERY WINDOWING
+#
+# Sending all 90 days on every query is the main token cost. Most queries only
+# care about a specific week or two, so we pull explicit date mentions out of
+# the query text here (in Python — deterministic, no LLM guessing involved)
+# and only send the grid rows near those dates. If nothing date-like is found,
+# we fall back to the full range, compressed.
+# ------------------------------------------------------------------------------
+
+MONTH_NAMES = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+    "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+
+# "8th", "8th sep", "24th Aug" — day first, month optional
+DAY_FIRST_RE = re.compile(r'\b(\d{1,2})(st|nd|rd|th)?(?:\s+([A-Za-z]+))?\b')
+# "sep 8th", "August 24" — month first
+MONTH_FIRST_RE = re.compile(r'\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\b')
+
+# Padding each side of a detected date. 6 days guarantees the full calendar
+# week containing that date is covered no matter which weekday it falls on
+# (including the weekend either side), so a Saturday booking can't get cut.
+WINDOW_PADDING_DAYS = 6
+
+# Phrases that mean "don't narrow it, show me everything"
+FULL_RANGE_KEYWORDS = {"all", "everything", "full", "whole", "entire"}
+
+
+def _week_bounds(some_date):
+    """Monday-Sunday of the week containing some_date."""
+    monday = some_date - timedelta(days=some_date.weekday())
+    return monday, monday + timedelta(days=6)
+
+
+def _add_months(some_date, n):
+    """First of the month, n months after some_date's month."""
+    month_index = some_date.month - 1 + n
+    year = some_date.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, 1)
+
+
+def _month_bounds(some_date):
+    """1st to last day of the month containing some_date."""
+    first = _add_months(some_date, 0)
+    next_first = _add_months(some_date, 1)
+    return first, next_first - timedelta(days=1)
+
+
+# Longer/more specific phrases first — matched independently (none of these
+# are substrings of each other, so order only matters for readability).
+RELATIVE_PHRASES = [
+    ("next two weeks", lambda t: (_week_bounds(t + timedelta(weeks=1))[0], _week_bounds(t + timedelta(weeks=2))[1])),
+    ("next 2 weeks", lambda t: (_week_bounds(t + timedelta(weeks=1))[0], _week_bounds(t + timedelta(weeks=2))[1])),
+    ("next two months", lambda t: (_month_bounds(_add_months(t, 1))[0], _month_bounds(_add_months(t, 2))[1])),
+    ("next 2 months", lambda t: (_month_bounds(_add_months(t, 1))[0], _month_bounds(_add_months(t, 2))[1])),
+    ("this week", lambda t: _week_bounds(t)),
+    ("next week", lambda t: _week_bounds(t + timedelta(weeks=1))),
+    ("this month", lambda t: _month_bounds(t)),
+    ("next month", lambda t: _month_bounds(_add_months(t, 1))),
+]
+
+
+def _relative_phrase_windows(query, today):
+    """Returns (start, end) windows for any recognised relative phrase like
+    'this week' or 'next two months', clamped into the lookahead range."""
+    lowered = query.lower()
+    windows = []
+    for phrase, resolver in RELATIVE_PHRASES:
+        if phrase in lowered:
+            start, end = resolver(today)
+            start = max(today, start)
+            end = min(today + timedelta(days=LOOKAHEAD_DAYS - 1), end)
+            if start <= end:
+                windows.append((start, end))
+    return windows
+
+
+def _find_date_mentions(query):
     """
-    Builds the full day-by-day availability grid in Python. Date, weekday,
-    and status are all computed here — not by the LLM — so they can never
-    drift out of sync with each other. The LLM only ever reads this table,
-    it never calculates a weekday or a status itself.
+    Returns [(day, month_or_None), ...] for anything that looks confidently
+    like a date: an ordinal ('8th') or a number paired with a real month
+    name. Bare numbers ('2 weeks', '90 days') are deliberately ignored so a
+    stray digit can't produce a wrong, silently-narrowed window.
+    """
+    mentions = []
+
+    for m in DAY_FIRST_RE.finditer(query):
+        day, suffix, word = int(m.group(1)), m.group(2), m.group(3)
+        if not (1 <= day <= 31):
+            continue
+        month = MONTH_NAMES.get(word.lower()) if word else None
+        if suffix or month:
+            mentions.append((day, month))
+
+    for m in MONTH_FIRST_RE.finditer(query):
+        word, day = m.group(1), int(m.group(2))
+        month = MONTH_NAMES.get(word.lower())
+        if month and 1 <= day <= 31:
+            mentions.append((day, month))
+
+    return mentions
+
+
+def _resolve_anchor(day, month, today):
+    """Turns a (day, month) mention into an actual upcoming date."""
+    if month:
+        try:
+            candidate = date(today.year, month, day)
+        except ValueError:
+            return None
+        if candidate < today - timedelta(days=1):
+            try:
+                candidate = date(today.year + 1, month, day)
+            except ValueError:
+                return None
+        return candidate
+
+    # No month given — nearest occurrence of this day-of-month from today,
+    # checking this month then the next couple of months.
+    y, m = today.year, today.month
+    for _ in range(3):
+        try:
+            candidate = date(y, m, day)
+            if candidate >= today - timedelta(days=1):
+                return candidate
+        except ValueError:
+            pass
+        m += 1
+        if m > 12:
+            m = 1
+            y += 1
+    return None
+
+
+def extract_date_windows(query, today):
+    """
+    Returns a merged list of (start_date, end_date) windows covering the
+    dates mentioned in the query, or None if the query doesn't name specific
+    dates (or explicitly asks for everything) — signalling the caller to
+    fall back to the full lookahead.
+    """
+    if any(kw in query.lower() for kw in FULL_RANGE_KEYWORDS):
+        return None
+
+    windows = _relative_phrase_windows(query, today)
+
+    for day, month in _find_date_mentions(query):
+        anchor = _resolve_anchor(day, month, today)
+        if anchor is None:
+            continue
+        start = max(today, anchor - timedelta(days=WINDOW_PADDING_DAYS))
+        end = min(today + timedelta(days=LOOKAHEAD_DAYS - 1), anchor + timedelta(days=WINDOW_PADDING_DAYS))
+        windows.append((start, end))
+
+    if not windows:
+        return None
+
+    windows.sort()
+    merged = [windows[0]]
+    for start, end in windows[1:]:
+        last_start, last_end = merged[-1]
+        if start <= last_end + timedelta(days=1):
+            merged[-1] = (last_start, max(last_end, end))
+        else:
+            merged.append((start, end))
+
+    return merged
+
+
+def _compress_grid_lines(entries):
+    """Collapses runs of consecutive days sharing the same status into one
+    line, e.g. '2026-08-24 (Monday) to 2026-08-28 (Friday): Available'."""
+    lines = []
+    i, n = 0, len(entries)
+    while i < n:
+        start_d, start_wd, status = entries[i]
+        j = i
+        while j + 1 < n and entries[j + 1][2] == status:
+            j += 1
+        if j == i:
+            lines.append(f"{start_d.strftime('%Y-%m-%d')} ({start_wd}): {status}")
+        else:
+            end_d, end_wd, _ = entries[j]
+            lines.append(
+                f"{start_d.strftime('%Y-%m-%d')} ({start_wd}) to "
+                f"{end_d.strftime('%Y-%m-%d')} ({end_wd}): {status}"
+            )
+        i = j + 1
+    return lines
+
+
+def build_calendar_grid(events_by_day, windows=None):
+    """
+    Builds the availability grid in Python — date, weekday, and status are
+    all computed here, never by the LLM, so they can never drift out of
+    sync with each other.
+
+    If `windows` is given, only those date ranges are emitted, one line per
+    day — this is the main token saver for a targeted query. Otherwise the
+    full lookahead is emitted with consecutive identical-status days
+    collapsed into a single range line.
     """
     today = datetime.now().date()
 
-    lines = []
+    all_days = []
     for i in range(LOOKAHEAD_DAYS):
         d = today + timedelta(days=i)
         day_events = events_by_day.get(d, [])
@@ -155,9 +356,13 @@ def build_calendar_grid(events_by_day):
             if personal_notes:
                 status += f" (Note: {'; '.join(personal_notes)})"
 
-        lines.append(f"{d.strftime('%Y-%m-%d')} ({d.strftime('%A')}): {status}")
+        all_days.append((d, d.strftime('%A'), status))
 
-    return "\n".join(lines)
+    if windows:
+        selected = [entry for entry in all_days if any(w[0] <= entry[0] <= w[1] for w in windows)]
+        return "\n".join(f"{d.strftime('%Y-%m-%d')} ({wd}): {status}" for d, wd, status in selected)
+
+    return "\n".join(_compress_grid_lines(all_days))
 
 
 def run_studio_manager():
@@ -181,13 +386,23 @@ def run_studio_manager():
             print("Check your connection and try again.\n")
             continue
 
-        calendar_grid = build_calendar_grid(events_by_day)
+        today = datetime.now().date()
+        windows = extract_date_windows(user_query, today)
+        calendar_grid = build_calendar_grid(events_by_day, windows)
+
+        if windows:
+            grid_note = "Only the dates relevant to your question are included below."
+        else:
+            grid_note = (
+                "The full lookahead is included below. Unbroken runs of the same "
+                "status are merged into a single 'X to Y' range line."
+            )
 
         system_prompt = (
             "You are a Studio Manager assistant. Below is a pre-computed "
             "calendar grid: every date, its correct day of the week, and its "
             "availability status have already been worked out. Treat this "
-            "table as authoritative and complete.\n\n"
+            "table as authoritative.\n\n"
             "RULES:\n"
             "1. Never calculate or guess a day of the week. Only use the "
             "weekday shown in parentheses next to each date in the grid.\n"
@@ -198,12 +413,18 @@ def run_studio_manager():
             "days from that Monday onward (Mon-Fri unless asked otherwise) "
             "using the grid's own dates and weekdays — not the date the "
             "user typed.\n"
-            "4. Do not use hedging language like 'tentatively' or 'likely'. "
+            "4. A line reading 'DATE (Day) to DATE (Day): STATUS' means every "
+            "day in that inclusive range has that exact status.\n"
+            "5. If a date the user asks about isn't covered by the grid at "
+            "all, say so rather than guessing — don't invent a status.\n"
+            "6. Do not use hedging language like 'tentatively' or 'likely'. "
             "Use the exact status text from the grid.\n"
         )
 
         prompt = f"""
-        Current Date: {datetime.now().strftime('%Y-%m-%d (%A)')}
+        Current Date: {today.strftime('%Y-%m-%d (%A)')}
+
+        {grid_note}
 
         Calendar Grid:
         {calendar_grid}
