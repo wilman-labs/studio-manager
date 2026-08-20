@@ -61,7 +61,7 @@ FETCH_TIMEOUT = 10  # seconds, per calendar
 
 LM_STUDIO_URL = "http://localhost:1234/v1"
 API_KEY = os.getenv("LM_STUDIO_KEY")
-MODEL_NAME = "model-identifier"
+MODEL_NAME = "google/gemma-4-e4b"
 
 if API_KEY is None:
     print("\n❌ ERROR: API Key not found!")
@@ -326,11 +326,14 @@ def _compress_grid_lines(entries):
     return lines
 
 
-def build_calendar_grid(events_by_day, windows=None):
+def build_calendar_grid(events_by_day, windows=None, include_weekends=False):
     """
     Builds the availability grid in Python — date, weekday, and status are
     all computed here, never by the LLM, so they can never drift out of
     sync with each other.
+
+    Saturdays and Sundays are skipped by default (WORKING_DAYS is "Monday
+    to Friday"), unless include_weekends is set.
 
     If `windows` is given, only those date ranges are emitted, one line per
     day — this is the main token saver for a targeted query. Otherwise the
@@ -342,6 +345,9 @@ def build_calendar_grid(events_by_day, windows=None):
     all_days = []
     for i in range(LOOKAHEAD_DAYS):
         d = today + timedelta(days=i)
+        if not include_weekends and d.weekday() >= 5:  # Sat=5, Sun=6
+            continue
+
         day_events = events_by_day.get(d, [])
         present = {p for p, _ in day_events}
 
@@ -363,6 +369,15 @@ def build_calendar_grid(events_by_day, windows=None):
         return "\n".join(f"{d.strftime('%Y-%m-%d')} ({wd}): {status}" for d, wd, status in selected)
 
     return "\n".join(_compress_grid_lines(all_days))
+
+
+def wants_weekends(query):
+    """True if the query itself brings up weekends, so the default
+    Mon-Fri-only filter should be lifted for this one query."""
+    lowered = query.lower()
+    return any(kw in lowered for kw in ("weekend", "saturday", "sunday"))
+
+
 
 
 def run_studio_manager():
@@ -388,7 +403,8 @@ def run_studio_manager():
 
         today = datetime.now().date()
         windows = extract_date_windows(user_query, today)
-        calendar_grid = build_calendar_grid(events_by_day, windows)
+        include_weekends = wants_weekends(user_query)
+        calendar_grid = build_calendar_grid(events_by_day, windows, include_weekends)
 
         if windows:
             grid_note = "Only the dates relevant to your question are included below."
@@ -397,6 +413,10 @@ def run_studio_manager():
                 "The full lookahead is included below. Unbroken runs of the same "
                 "status are merged into a single 'X to Y' range line."
             )
+        if include_weekends:
+            grid_note += " Weekends are included below since you asked about them."
+        else:
+            grid_note += " Weekends are excluded (WORKING_DAYS is Monday to Friday) unless you ask for them."
 
         system_prompt = (
             "You are a Studio Manager assistant. Below is a pre-computed "
