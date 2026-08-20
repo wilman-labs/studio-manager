@@ -1,6 +1,7 @@
 import re
 import requests
 from icalendar import Calendar
+import recurring_ical_events
 from datetime import datetime, timedelta, date
 from openai import OpenAI
 import os
@@ -61,7 +62,7 @@ FETCH_TIMEOUT = 10  # seconds, per calendar
 
 LM_STUDIO_URL = "http://localhost:1234/v1"
 API_KEY = os.getenv("LM_STUDIO_KEY")
-MODEL_NAME = "google/gemma-4-e4b"
+MODEL_NAME = "granite-4.1-8b-fp8"
 
 if API_KEY is None:
     print("\n❌ ERROR: API Key not found!")
@@ -73,6 +74,47 @@ if API_KEY is None:
 # ==============================================================================
 
 client = OpenAI(base_url=LM_STUDIO_URL, api_key=API_KEY)
+
+
+def resolve_model_name():
+    """
+    MODEL_NAME is left as the placeholder "model-identifier" by default.
+    Rather than send that straight to LM Studio and get a 400 back, ask LM
+    Studio what's actually loaded and pick sensibly:
+      - a real MODEL_NAME was set above -> use it as-is
+      - exactly one model loaded        -> use it, no need to ask
+      - several models loaded           -> list them, ask the user to pick
+      - none loaded                     -> tell the user to download/load one
+    """
+    if MODEL_NAME != "model-identifier":
+        return MODEL_NAME
+
+    try:
+        model_ids = [m.id for m in client.models.list().data]
+    except Exception as e:
+        print(f"\n❌ Can't reach LM Studio at {LM_STUDIO_URL} ({e}).")
+        print("Make sure LM Studio is running with the local server started "
+              "(Developer tab > Start Server), then run this again.\n")
+        exit(1)
+
+    if not model_ids:
+        print("\n❌ LM Studio is running but no model is downloaded yet.")
+        print("Open LM Studio > Discover, download a model that fits your hardware, "
+              "load it (Developer tab or My Models), then run this again.\n")
+        exit(1)
+
+    if len(model_ids) == 1:
+        print(f"ℹ️  Using the only model loaded in LM Studio: {model_ids[0]}")
+        return model_ids[0]
+
+    print("\n❌ Multiple models are loaded in LM Studio, so I don't know which to use:")
+    for mid in model_ids:
+        print(f"   - {mid}")
+    print("\nSet MODEL_NAME near the top of this script to one of the above, then run again.\n")
+    exit(1)
+
+
+MODEL_NAME = resolve_model_name()
 
 # Highest to lowest priority. PERSONAL is deliberately excluded here — it never
 # blocks availability on its own, it just gets attached as a note.
@@ -92,8 +134,8 @@ def fetch_events_by_day():
     """
     events_by_day = {}
     failed_calendars = []
-    now_naive = datetime.now().replace(tzinfo=None)
-    future_limit = now_naive + timedelta(days=LOOKAHEAD_DAYS)
+    today = datetime.now().date()
+    end_date = today + timedelta(days=LOOKAHEAD_DAYS)
 
     for priority, url in CALENDARS.items():
         if not url:
@@ -106,20 +148,26 @@ def fetch_events_by_day():
             response.raise_for_status()
             gcal = Calendar.from_ical(response.content)
 
-            for component in gcal.walk():
-                if component.name == "VEVENT":
-                    summary = str(component.get('summary'))
-                    dtstart = component.get('dtstart').dt
+            # Expands recurring events (RRULE, RDATE, EXDATE, and any
+            # one-off overridden instances) into their actual occurrences
+            # within the lookahead window. Without this step, a weekly
+            # recurring event only shows up on its very first occurrence —
+            # every later instance is invisible to icalendar's plain walk().
+            occurrences = recurring_ical_events.of(gcal).between(today, end_date)
 
-                    if isinstance(dtstart, datetime):
-                        start_naive = dtstart.replace(tzinfo=None)
-                    elif isinstance(dtstart, date):
-                        start_naive = datetime.combine(dtstart, datetime.min.time())
-                    else:
-                        continue
+            for occurrence in occurrences:
+                summary = str(occurrence.get('summary'))
+                dtstart = occurrence.get('dtstart').dt
 
-                    if now_naive <= start_naive <= future_limit:
-                        events_by_day.setdefault(start_naive.date(), []).append((priority, summary))
+                if isinstance(dtstart, datetime):
+                    start_date = dtstart.date()
+                elif isinstance(dtstart, date):
+                    start_date = dtstart
+                else:
+                    continue
+
+                if today <= start_date <= end_date:
+                    events_by_day.setdefault(start_date, []).append((priority, summary))
 
         except requests.exceptions.RequestException as e:
             print(f"⚠️  Couldn't reach {priority} calendar ({type(e).__name__}: {e})")
@@ -463,7 +511,13 @@ def run_studio_manager():
             )
             print("\nStudio Manager Response:\n", completion.choices[0].message.content)
         except Exception as e:
-            print(f"\n❌ Error connecting to LM Studio: {e}")
+            if "model_not_found" in str(e) or "Invalid model identifier" in str(e):
+                print(f"\n❌ LM Studio no longer has '{MODEL_NAME}' loaded (it may have been "
+                      "unloaded or swapped since this script started).")
+                print("Load it again in LM Studio, or restart this script to pick up whatever's "
+                      "currently loaded.\n")
+            else:
+                print(f"\n❌ Error connecting to LM Studio: {e}")
 
 
 if __name__ == "__main__":
