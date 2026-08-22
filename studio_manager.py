@@ -1,4 +1,5 @@
 import re
+import time
 import requests
 from icalendar import Calendar
 import recurring_ical_events
@@ -62,7 +63,7 @@ FETCH_TIMEOUT = 10  # seconds, per calendar
 
 LM_STUDIO_URL = "http://localhost:1234/v1"
 API_KEY = os.getenv("LM_STUDIO_KEY")
-MODEL_NAME = "granite-4.1-8b-fp8"
+MODEL_NAME = "qwen3.8-27b-mlx"
 
 if API_KEY is None:
     print("\n❌ ERROR: API Key not found!")
@@ -501,6 +502,7 @@ def run_studio_manager():
         """
 
         try:
+            request_started = time.perf_counter()
             completion = client.chat.completions.create(
                 model=MODEL_NAME,
                 messages=[
@@ -509,7 +511,9 @@ def run_studio_manager():
                 ],
                 temperature=0
             )
+            elapsed = time.perf_counter() - request_started
             print("\nStudio Manager Response:\n", completion.choices[0].message.content)
+            print(f"\n⏱  {elapsed:.2f}s ({MODEL_NAME})")
         except Exception as e:
             if "model_not_found" in str(e) or "Invalid model identifier" in str(e):
                 print(f"\n❌ LM Studio no longer has '{MODEL_NAME}' loaded (it may have been "
