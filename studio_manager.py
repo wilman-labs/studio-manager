@@ -63,7 +63,7 @@ FETCH_TIMEOUT = 10  # seconds, per calendar
 
 LM_STUDIO_URL = "http://localhost:1234/v1"
 API_KEY = os.getenv("LM_STUDIO_KEY")
-MODEL_NAME = "qwen3.8-27b-mlx"
+MODEL_NAME = "google/gemma-4-e4b"
 
 if API_KEY is None:
     print("\n❌ ERROR: API Key not found!")
