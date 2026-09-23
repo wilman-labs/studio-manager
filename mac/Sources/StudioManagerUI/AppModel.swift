@@ -4,9 +4,9 @@ import EventKit
 import StudioManagerKit
 
 @MainActor
-final class AppModel: ObservableObject {
+public final class AppModel: ObservableObject {
 
-    enum Access: Equatable {
+    public enum Access: Equatable, Sendable {
         case unknown
         case notRequested
         case granted
@@ -35,7 +35,7 @@ final class AppModel: ObservableObject {
     private let mappingStore = TierMappingStore.shared
     private var observer: NSObjectProtocol?
 
-    init() {
+    public init() {
         mapping = mappingStore.load()
         // Calendar.app syncing a subscription fires this, so the panel keeps
         // up without the user thinking about refreshing.
@@ -50,6 +50,21 @@ final class AppModel: ObservableObject {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
+    /// A model with fixed contents, for SwiftUI previews and the offscreen
+    /// layout check. Builds no EventKit query and reads no calendar.
+    public static func preview(days: [DayAvailability] = [],
+                               calendars: [CalendarRef] = [],
+                               mapping: TierMapping = TierMapping(),
+                               access: Access = .granted) -> AppModel {
+        let model = AppModel()
+        model.access = access
+        model.calendars = calendars
+        model.mapping = mapping
+        model.days = days
+        model.lastRefreshed = Date()
+        return model
+    }
+
     /// Tiers with no calendar behind them. An empty tier looks exactly like a
     /// free day, so this is surfaced rather than left to be discovered.
     var unmappedTiers: [CalendarTier] { mapping.unmappedTiers }
@@ -58,7 +73,7 @@ final class AppModel: ObservableObject {
         access == .granted && unmappedTiers.isEmpty && problems?.hasProblems != true
     }
 
-    func start() async {
+    public func start() async {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess:
             access = .granted

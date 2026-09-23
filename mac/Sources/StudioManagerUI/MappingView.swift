@@ -3,10 +3,12 @@ import StudioManagerKit
 
 /// Which calendar feeds which tier. Shown automatically until every tier has
 /// something behind it, because an unmapped tier reads exactly like a free day.
-struct MappingView: View {
+public struct MappingView: View {
     @EnvironmentObject private var model: AppModel
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Calendars").font(.headline)
@@ -24,20 +26,25 @@ struct MappingView: View {
                 Text("Pick a calendar for each of these before Studio Manager can answer.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    // Without this the text clips to one line instead of
+                    // wrapping, because the window sizes to fit its content.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                 Divider()
             }
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(CalendarTier.allCases, id: \.self) { tier in
-                        TierSection(tier: tier)
-                    }
+            // A plain stack, not a ScrollView. Inside a MenuBarExtra window,
+            // which sizes itself to its content, a ScrollView reports no
+            // intrinsic height and collapses to nothing. There are only ever
+            // four tiers, so there is nothing to scroll anyway.
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(CalendarTier.allCases, id: \.self) { tier in
+                    TierSection(tier: tier)
                 }
-                .padding(12)
             }
-            .frame(maxHeight: 420)
+            .padding(12)
 
             Divider()
 
@@ -80,6 +87,7 @@ struct TierSection: View {
             Text(tier.explanation)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             ForEach(assigned, id: \.identifier) { binding in
                 HStack(spacing: 6) {

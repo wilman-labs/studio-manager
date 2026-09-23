@@ -1,7 +1,7 @@
 import SwiftUI
 import StudioManagerKit
 
-struct AvailabilityView: View {
+public struct AvailabilityView: View {
     @EnvironmentObject private var model: AppModel
 
     private static let dayFormatter: DateFormatter = {
@@ -11,7 +11,9 @@ struct AvailabilityView: View {
         return f
     }()
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
@@ -33,6 +35,7 @@ struct AvailabilityView: View {
                 Text("Nothing in this range.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(24)
             } else {
@@ -43,7 +46,10 @@ struct AvailabilityView: View {
                         }
                     }
                 }
-                .frame(maxHeight: 360)
+                // A minimum as well as a maximum: in a window that sizes to
+                // fit, a ScrollView with only a maxHeight reports no intrinsic
+                // height and collapses to nothing.
+                .frame(minHeight: 120, maxHeight: 360)
             }
 
             Divider()
@@ -184,6 +190,7 @@ struct ProblemBanner: View {
                     .foregroundStyle(.orange)
                 Text("Those tiers read as empty, which can show a booked day as free.")
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !problems.healed.isEmpty {
                 Text("Re-matched by name: \(problems.healed.map(\.title).joined(separator: ", "))")
@@ -191,6 +198,8 @@ struct ProblemBanner: View {
             }
         }
         .font(.caption)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
     }

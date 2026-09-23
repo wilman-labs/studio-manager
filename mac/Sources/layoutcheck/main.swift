@@ -1,0 +1,90 @@
+import SwiftUI
+import AppKit
+import StudioManagerKit
+import StudioManagerUI
+
+// Renders each panel offscreen and checks it has real width and height.
+//
+// KNOWN LIMIT, read before trusting this: it does NOT reproduce the
+// MenuBarExtra collapse that shipped in the first version of the mapping
+// screen, where a ScrollView in a window that sizes to fit its content
+// rendered its four tier sections at zero height. Both ImageRenderer and
+// NSHostingView.fittingSize were tried against that exact broken code and
+// both reported a healthy 405pt. Whatever MenuBarExtra proposes to its
+// content is not reproducible from here.
+//
+// So this catches a panel that fails to render, throws in `body`, or collapses
+// under a normal hosting view. It cannot clear a layout for the menu bar.
+// Only opening the app does that.
+
+let panelWidth: CGFloat = 340
+
+@MainActor
+func check<V: View>(_ name: String, _ view: V, minHeight: CGFloat) -> Bool {
+    // fittingSize rather than ImageRenderer only because it is the closer of
+    // the two to a real panel. Neither reproduces MenuBarExtra's own sizing;
+    // see the note at the top of this file.
+    let host = NSHostingView(rootView: AnyView(view.frame(width: panelWidth)))
+    host.layoutSubtreeIfNeeded()
+    let size = host.fittingSize
+    let ok = size.height >= minHeight
+    print(String(format: "%@  %-26@ %4d x %4d   (needs height >= %d)",
+                 ok ? "ok  " : "FAIL", name as NSString,
+                 Int(size.width), Int(size.height), Int(minHeight)))
+    return ok
+}
+
+@MainActor
+func run() -> Int32 {
+    let cal = Calendar.current
+    let today = cal.startOfDay(for: Date())
+
+    let calendars = try! FakeCalendarSource.sample.calendars()
+    var mapped = TierMapping()
+    for (tier, title) in [(CalendarTier.confirmed, "Confirmed Bookings"),
+                          (.firstOption, "1st Options"),
+                          (.secondOption, "2nd Options"),
+                          (.personal, "Personal")] {
+        if let ref = calendars.first(where: { $0.title == title }) {
+            mapped.assign(ref, to: tier)
+        }
+    }
+
+    let events = [
+        StudioEvent(title: "Vogue editorial", tier: .confirmed,
+                    start: cal.date(bySettingHour: 9, minute: 0, second: 0, of: today)!,
+                    end: cal.date(bySettingHour: 18, minute: 0, second: 0, of: today)!),
+        StudioEvent(title: "Dentist", tier: .personal,
+                    start: cal.date(byAdding: .day, value: 1, to: cal.date(bySettingHour: 10, minute: 0, second: 0, of: today)!)!,
+                    end: cal.date(byAdding: .day, value: 1, to: cal.date(bySettingHour: 11, minute: 0, second: 0, of: today)!)!),
+    ]
+    let days = AvailabilityEngine(rules: .default, calendar: cal)
+        .days(from: today, through: cal.date(byAdding: .day, value: 13, to: today)!, events: events)
+
+    var ok = true
+    // An empty mapping is the state a new user lands in: four tier sections,
+    // each with its explanation and a chooser.
+    ok = check("MappingView empty",
+               MappingView().environmentObject(AppModel.preview(calendars: calendars)),
+               minHeight: 260) && ok
+    ok = check("MappingView filled",
+               MappingView().environmentObject(AppModel.preview(calendars: calendars, mapping: mapped)),
+               minHeight: 300) && ok
+    ok = check("AvailabilityView",
+               AvailabilityView().environmentObject(
+                    AppModel.preview(days: days, calendars: calendars, mapping: mapped)),
+               minHeight: 260) && ok
+    ok = check("AvailabilityView empty",
+               AvailabilityView().environmentObject(AppModel.preview(calendars: calendars, mapping: mapped)),
+               minHeight: 180) && ok
+    ok = check("RootView needs permission",
+               RootView().environmentObject(AppModel.preview(access: .notRequested)),
+               minHeight: 100) && ok
+    ok = check("RootView denied",
+               RootView().environmentObject(AppModel.preview(access: .denied)),
+               minHeight: 100) && ok
+    return ok ? 0 : 1
+}
+
+let status = MainActor.assumeIsolated { run() }
+exit(status)

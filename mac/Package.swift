@@ -29,9 +29,19 @@ let package = Package(
                 ])
             ]
         ),
+        .target(
+            name: "StudioManagerUI",
+            dependencies: ["StudioManagerKit"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .executableTarget(
+            name: "layoutcheck",
+            dependencies: ["StudioManagerUI"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .executableTarget(
             name: "StudioManagerApp",
-            dependencies: ["StudioManagerKit"],
+            dependencies: ["StudioManagerKit", "StudioManagerUI"],
             exclude: ["Info.plist"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
