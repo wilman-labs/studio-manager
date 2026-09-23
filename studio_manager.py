@@ -293,8 +293,21 @@ MONTH_FIRST_RE = re.compile(r'\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\b')
 # (including the weekend either side), so a Saturday booking can't get cut.
 WINDOW_PADDING_DAYS = 6
 
-# Phrases that mean "don't narrow it, show me everything"
-FULL_RANGE_KEYWORDS = {"all", "everything", "full", "whole", "entire"}
+# Phrases that mean "don't narrow it, show me everything". Matched on word
+# boundaries: a plain substring test reads the "all" inside call, shall,
+# small, actually and finally, which silently widened ordinary questions
+# like "can you call me about the 8th?" to the entire lookahead.
+FULL_RANGE_RE = re.compile(r'\b(all|everything|full|whole|entire)\b', re.IGNORECASE)
+
+
+def _asks_for_full_range(query):
+    return bool(FULL_RANGE_RE.search(query))
+
+
+# Month words that are also ordinary English words. Only counted as a bare
+# month request when capitalised, so "free in May?" narrows to May but
+# "may I check the 8th?" doesn't drag the whole month in.
+AMBIGUOUS_MONTH_WORDS = {"may", "march"}
 
 
 def _week_bounds(some_date):
@@ -399,9 +412,12 @@ def _bare_month_windows(query, today):
     used_spans = _month_word_spans_used_by_day_mentions(query)
     windows = []
     for m in re.finditer(r'\b([A-Za-z]+)\b', query):
-        month = MONTH_NAMES.get(m.group(1).lower())
+        word = m.group(1)
+        month = MONTH_NAMES.get(word.lower())
         if not month:
             continue
+        if word.lower() in AMBIGUOUS_MONTH_WORDS and not word[:1].isupper():
+            continue  # "may I", "march over there" — the verb, not the month
         if any(a <= m.start() < b for a, b in used_spans):
             continue  # already part of an explicit day+month mention
 
@@ -456,7 +472,7 @@ def extract_date_windows(query, today):
     dates (or explicitly asks for everything) — signalling the caller to
     fall back to the full lookahead.
     """
-    if any(kw in query.lower() for kw in FULL_RANGE_KEYWORDS):
+    if _asks_for_full_range(query):
         return None
 
     windows = _relative_phrase_windows(query, today)
@@ -468,7 +484,12 @@ def extract_date_windows(query, today):
             continue
         start = max(today, anchor - timedelta(days=WINDOW_PADDING_DAYS))
         end = min(today + timedelta(days=LOOKAHEAD_DAYS - 1), anchor + timedelta(days=WINDOW_PADDING_DAYS))
-        windows.append((start, end))
+        # A date that has already passed rolls to next year, which can land
+        # outside the lookahead and invert the clamp. Drop it rather than
+        # emit start > end, which selects no rows and hands the model an
+        # empty grid under a note claiming the relevant dates are included.
+        if start <= end:
+            windows.append((start, end))
 
     if not windows:
         return None
@@ -568,7 +589,7 @@ def email_windows(query, today):
     except a named date ('w/c 8th sep') becomes just that Mon-Sun week rather
     than the padded two-week window the LLM gets.
     """
-    if any(kw in query.lower() for kw in FULL_RANGE_KEYWORDS):
+    if _asks_for_full_range(query):
         return None
     windows = _relative_phrase_windows(query, today) + _bare_month_windows(query, today)
     for day, month in _find_date_mentions(query):
