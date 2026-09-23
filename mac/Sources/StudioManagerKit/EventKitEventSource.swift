@@ -45,8 +45,22 @@ public final class EventKitEventSource: EventSource {
                 tier: tier,
                 start: start,
                 end: end,
-                isAllDay: ek.isAllDay
+                isAllDay: ek.isAllDay,
+                busyState: Self.busyState(ek.availability)
             )
+        }
+    }
+}
+
+extension EventKitEventSource {
+    static func busyState(_ availability: EKEventAvailability) -> EventBusyState {
+        switch availability {
+        case .busy:        return .busy
+        case .free:        return .free
+        case .tentative:   return .tentative
+        case .unavailable: return .unavailable
+        case .notSupported: return .unspecified
+        @unknown default:  return .unspecified
         }
     }
 }

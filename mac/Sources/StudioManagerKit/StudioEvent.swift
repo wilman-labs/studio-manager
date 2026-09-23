@@ -11,13 +11,17 @@ public struct StudioEvent: Hashable, Sendable {
     public var start: Date
     public var end: Date
     public var isAllDay: Bool
+    /// The event's own Busy/Free setting. Recorded but not yet acted on.
+    public var busyState: EventBusyState
 
-    public init(title: String, tier: CalendarTier, start: Date, end: Date, isAllDay: Bool = false) {
+    public init(title: String, tier: CalendarTier, start: Date, end: Date,
+                isAllDay: Bool = false, busyState: EventBusyState = .unspecified) {
         self.title = title
         self.tier = tier
         self.start = start
         self.end = end
         self.isAllDay = isAllDay
+        self.busyState = busyState
     }
 }
 

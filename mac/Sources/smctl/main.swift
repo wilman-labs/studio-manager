@@ -19,6 +19,11 @@ func usage() -> Never {
       smctl show         Show the current mapping and flag any problems.
       smctl availability [days]   Work out availability from your calendars.
                          Defaults to 14 days.
+      smctl audit [days] [--redact]
+                         Report what Busy/Free setting EventKit gives each
+                         event, to see whether it can tell a real commitment
+                         from a reminder. --redact hides event titles so the
+                         output is safe to share.
       smctl reset        Clear the mapping.
 
     Tiers: confirmed, first, second, personal
@@ -190,6 +195,63 @@ case "availability":
     print("Availability, next \(horizon) days:\n")
     renderGrid(days)
     renderEmail(days, calendar: cal)
+
+case "audit":
+    let redact = args.contains("--redact")
+    let horizonArg = args.dropFirst().first(where: { !$0.hasPrefix("--") })
+    let window = horizonArg.flatMap(Int.init) ?? 30
+
+    let available = await liveCalendars()
+    let (repaired, resolved) = store.load().resolve(against: available)
+    store.save(repaired)
+
+    let cal = Calendar.current
+    let start = cal.startOfDay(for: Date())
+    let end = cal.date(byAdding: .day, value: window, to: start)!
+    let events = try EventKitEventSource(resolved: resolved).events(from: start, to: end)
+
+    func shown(_ title: String) -> String {
+        guard redact else { return title }
+        // Enough to tell rows apart, not enough to read.
+        let head = title.prefix(2)
+        return "\(head)\u{2026} (\(title.count) chars)"
+    }
+
+    let stamp = DateFormatter()
+    stamp.locale = Locale(identifier: "en_US_POSIX")
+    stamp.dateFormat = "EEE d MMM"
+
+    print("Events over the next \(window) days, as EventKit reports them:\n")
+    print("  \("DATE".padded(to: 12))\("TIER".padded(to: 13))\("ALL-DAY".padded(to: 9))\("SHOW AS".padded(to: 13))TITLE")
+    for e in events.sorted(by: { ($0.start, $0.title) < ($1.start, $1.title) }) {
+        print("  \(stamp.string(from: e.start).padded(to: 12))"
+            + "\(e.tier.displayName.padded(to: 13))"
+            + "\((e.isAllDay ? "yes" : "no").padded(to: 9))"
+            + "\(e.busyState.rawValue.padded(to: 13))"
+            + shown(e.title))
+    }
+
+    // The question this command exists to answer: among the personal all-day
+    // events, does Busy/Free actually vary? If every one reports the same
+    // thing, it can't separate a wedding from a bin-day reminder.
+    let personalAllDay = events.filter { $0.tier == .personal && $0.isAllDay }
+    print("\nPersonal all-day events: \(personalAllDay.count)")
+    var counts: [EventBusyState: Int] = [:]
+    for e in personalAllDay { counts[e.busyState, default: 0] += 1 }
+    for state in EventBusyState.allCases where counts[state] != nil {
+        print("  \(state.rawValue.padded(to: 14))\(counts[state]!)")
+    }
+
+    print("")
+    if personalAllDay.isEmpty {
+        print("Nothing to judge. Try a longer window.")
+    } else if counts.count <= 1 {
+        print("Show As is the same for every one, so it cannot tell a real")
+        print("commitment from a reminder. A per-calendar setting is the way.")
+    } else {
+        print("Show As varies, so it can separate them. Events marked free")
+        print("would stop blocking; the rest would carry on as now.")
+    }
 
 case "reset":
     store.save(TierMapping())
