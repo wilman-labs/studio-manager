@@ -13,15 +13,20 @@ public struct StudioEvent: Hashable, Sendable {
     public var isAllDay: Bool
     /// The event's own Busy/Free setting. Recorded but not yet acted on.
     public var busyState: EventBusyState
+    /// Which calendar it came from. Several calendars feed one tier, so the
+    /// tier alone doesn't say where an event originated.
+    public var calendarTitle: String
 
     public init(title: String, tier: CalendarTier, start: Date, end: Date,
-                isAllDay: Bool = false, busyState: EventBusyState = .unspecified) {
+                isAllDay: Bool = false, busyState: EventBusyState = .unspecified,
+                calendarTitle: String = "") {
         self.title = title
         self.tier = tier
         self.start = start
         self.end = end
         self.isAllDay = isAllDay
         self.busyState = busyState
+        self.calendarTitle = calendarTitle
     }
 }
 

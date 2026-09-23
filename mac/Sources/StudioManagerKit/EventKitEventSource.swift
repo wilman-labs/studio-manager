@@ -46,7 +46,8 @@ public final class EventKitEventSource: EventSource {
                 start: start,
                 end: end,
                 isAllDay: ek.isAllDay,
-                busyState: Self.busyState(ek.availability)
+                busyState: Self.busyState(ek.availability),
+                calendarTitle: ek.calendar.title
             )
         }
     }

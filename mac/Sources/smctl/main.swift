@@ -222,12 +222,13 @@ case "audit":
     stamp.dateFormat = "EEE d MMM"
 
     print("Events over the next \(window) days, as EventKit reports them:\n")
-    print("  \("DATE".padded(to: 12))\("TIER".padded(to: 13))\("ALL-DAY".padded(to: 9))\("SHOW AS".padded(to: 13))TITLE")
+    print("  \("DATE".padded(to: 12))\("TIER".padded(to: 13))\("ALL-DAY".padded(to: 9))\("SHOW AS".padded(to: 10))\("CALENDAR".padded(to: 22))TITLE")
     for e in events.sorted(by: { ($0.start, $0.title) < ($1.start, $1.title) }) {
         print("  \(stamp.string(from: e.start).padded(to: 12))"
             + "\(e.tier.displayName.padded(to: 13))"
             + "\((e.isAllDay ? "yes" : "no").padded(to: 9))"
-            + "\(e.busyState.rawValue.padded(to: 13))"
+            + "\(e.busyState.rawValue.padded(to: 10))"
+            + "\(e.calendarTitle.padded(to: 22))"
             + shown(e.title))
     }
 
@@ -242,15 +243,36 @@ case "audit":
         print("  \(state.rawValue.padded(to: 14))\(counts[state]!)")
     }
 
+    var byCalendar: [String: Int] = [:]
+    for e in personalAllDay { byCalendar[e.calendarTitle, default: 0] += 1 }
+    if !byCalendar.isEmpty {
+        print("\n  by calendar:")
+        for (name, n) in byCalendar.sorted(by: { $0.key < $1.key }) {
+            print("    \(name.padded(to: 24))\(n)")
+        }
+    }
+
+    // Personal events that block through the 4-hour overlap rule rather than
+    // by being all-day. These carry on blocking whatever happens to all-day.
+    let timedBlockers = events.filter { e in
+        e.tier == .personal && !e.isAllDay
+            && e.blocksWorkingDay(cal.startOfDay(for: e.start), rules: .default, calendar: cal)
+    }
+    print("\nPersonal timed events long enough to block on their own: \(timedBlockers.count)")
+
     print("")
     if personalAllDay.isEmpty {
         print("Nothing to judge. Try a longer window.")
-    } else if counts.count <= 1 {
-        print("Show As is the same for every one, so it cannot tell a real")
-        print("commitment from a reminder. A per-calendar setting is the way.")
+    } else if counts.count > 1 {
+        print("Show As varies, so it can separate them on its own.")
+    } else if byCalendar.count > 1 {
+        print("Show As can't separate them, but the all-day events are spread")
+        print("across \(byCalendar.count) calendars, so a per-calendar note-only")
+        print("setting would work.")
     } else {
-        print("Show As varies, so it can separate them. Events marked free")
-        print("would stop blocking; the rest would carry on as now.")
+        print("Show As can't separate them and they're all on one calendar,")
+        print("so neither signal helps. Making all-day personal events notes")
+        print("rather than blocks is the remaining option.")
     }
 
 case "reset":
