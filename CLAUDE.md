@@ -117,3 +117,24 @@ wedding starting Friday evening leaves Friday available.
 `gridLabel` and `clientLabel` keep the exact wording of the Python output;
 `clientLabel` discloses options on purpose but never a job name or a personal
 plan.
+
+### The app itself
+
+`./make_app.sh` assembles `mac/build/Studio Manager.app` from the SwiftPM
+build and ad-hoc signs it. The signature matters: without a stable one macOS
+treats each rebuild as a new app and re-asks for calendar access every time.
+`swift build` alone produces a bare binary, which can't be a menu bar app
+because `LSUIElement` and the calendar usage string live in the Info.plist.
+
+Menu bar only, no Dock icon. `MenuBarExtra` with `.menuBarExtraStyle(.window)`.
+The mapping screen shows itself until every tier has a calendar behind it,
+since an unmapped tier reads exactly like a free day.
+
+Range presets live in `DateRangePreset` in the Kit rather than in the UI, so
+they're tested. Weeks start Monday, computed from the weekday number rather
+than `Calendar.firstWeekday`, which follows the Mac's region and would start
+the week on Sunday for some locales.
+
+The shared UserDefaults suite is `com.davidwilman.studio-manager.shared`,
+deliberately not the bundle identifier: `UserDefaults(suiteName:)` rejects a
+suite named after the app's own bundle id.

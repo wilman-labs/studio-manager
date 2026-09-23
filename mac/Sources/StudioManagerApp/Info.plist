@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Studio Manager</string>
+    <key>CFBundleDisplayName</key>
+    <string>Studio Manager</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.davidwilman.studio-manager</string>
+    <key>CFBundleExecutable</key>
+    <string>StudioManagerApp</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.3.0</string>
+    <key>CFBundleVersion</key>
+    <string>3</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <!-- Menu bar only, no Dock icon and no main window. -->
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Studio Manager reads the calendars you have subscribed in Calendar.app to work out which days you are free.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>David Wilman</string>
+</dict>
+</plist>

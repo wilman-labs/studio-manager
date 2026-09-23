@@ -169,3 +169,13 @@ final class TierMappingTests: XCTestCase {
         XCTAssertFalse(CalendarTier.priorityOrder.contains(.personal))
     }
 }
+
+extension TierMappingTests {
+    func testSharedSuiteIsNotTheAppBundleIdentifier() {
+        // UserDefaults(suiteName:) rejects a suite named after the app's own
+        // bundle identifier, which would silently drop the app back to
+        // .standard while the CLI kept writing to the real suite.
+        XCTAssertNotEqual(TierMappingStore.suiteName, "com.davidwilman.studio-manager")
+        XCTAssertNotNil(UserDefaults(suiteName: TierMappingStore.suiteName))
+    }
+}

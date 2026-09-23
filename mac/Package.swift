@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "StudioManagerKit", targets: ["StudioManagerKit"]),
         .executable(name: "smctl", targets: ["smctl"]),
+        .executable(name: "StudioManagerApp", targets: ["StudioManagerApp"]),
     ],
     targets: [
         .target(name: "StudioManagerKit", swiftSettings: [.swiftLanguageMode(.v5)]),
@@ -27,6 +28,12 @@ let package = Package(
                     "-Xlinker", "Sources/smctl/Info.plist",
                 ])
             ]
+        ),
+        .executableTarget(
+            name: "StudioManagerApp",
+            dependencies: ["StudioManagerKit"],
+            exclude: ["Info.plist"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
             name: "StudioManagerKitTests",

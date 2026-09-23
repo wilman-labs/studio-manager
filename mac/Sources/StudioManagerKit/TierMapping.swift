@@ -141,7 +141,13 @@ public struct TierMappingStore {
     /// An explicit suite so the CLI and the app read the same mapping. Without
     /// it each binary gets its own domain keyed on its process name, and the
     /// mapping set up in one would be invisible to the other.
-    public static let suiteName = "com.davidwilman.studio-manager"
+    ///
+    /// Deliberately not the app's own bundle identifier:
+    /// `UserDefaults(suiteName:)` rejects that, which would drop the app back
+    /// to `.standard` while the CLI kept using the real suite. They happen to
+    /// resolve to the same file today, so the two would agree by accident
+    /// until something changed and they silently stopped.
+    public static let suiteName = "com.davidwilman.studio-manager.shared"
 
     public static var shared: TierMappingStore {
         TierMappingStore(defaults: UserDefaults(suiteName: suiteName) ?? .standard)

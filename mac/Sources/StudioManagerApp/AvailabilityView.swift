@@ -1,0 +1,197 @@
+import SwiftUI
+import StudioManagerKit
+
+struct AvailabilityView: View {
+    @EnvironmentObject private var model: AppModel
+
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE d MMM"
+        return f
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+
+            if let problems = model.problems, problems.hasProblems {
+                ProblemBanner(problems: problems)
+                Divider()
+            }
+
+            if let error = model.errorText {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .padding(10)
+                Divider()
+            }
+
+            if model.days.isEmpty {
+                Text("Nothing in this range.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(24)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(model.days, id: \.date) { day in
+                            DayRow(day: day, label: Self.dayFormatter.string(from: day.date))
+                        }
+                    }
+                }
+                .frame(maxHeight: 360)
+            }
+
+            Divider()
+            footer
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: $model.preset) {
+                ForEach(DateRangePreset.allCases) { preset in
+                    Text(preset.title).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+
+            Toggle("Include weekends", isOn: $model.includeWeekends)
+                .toggleStyle(.checkbox)
+                .font(.callout)
+        }
+        .padding(12)
+    }
+
+    private var footer: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Button("Copy for email") { model.copyClientList() }
+                    .keyboardShortcut("c", modifiers: [.command])
+                Button("Copy with notes") { model.copyWithNotes() }
+            }
+            .frame(maxWidth: .infinity)
+
+            HStack {
+                if let refreshed = model.lastRefreshed {
+                    Text("Updated \(refreshed.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    model.loadCalendars()
+                    model.refresh()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .help("Refresh")
+
+                Button {
+                    model.showingSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .buttonStyle(.borderless)
+                .help("Calendar settings")
+
+                Button {
+                    NSApplication.shared.terminate(nil)
+                } label: {
+                    Image(systemName: "power")
+                }
+                .buttonStyle(.borderless)
+                .help("Quit")
+            }
+        }
+        .padding(12)
+    }
+}
+
+struct DayRow: View {
+    let day: DayAvailability
+    let label: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Circle()
+                .fill(day.kind.tint)
+                .frame(width: 8, height: 8)
+                .padding(.top, 4)
+
+            Text(label)
+                .font(.system(.callout, design: .monospaced))
+                .frame(width: 92, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(day.kind.shortLabel)
+                    .font(.callout)
+                    .foregroundStyle(day.kind.isAvailable ? .primary : .secondary)
+                if !day.note.isEmpty {
+                    Text(day.note)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+}
+
+extension DayAvailability.Kind {
+    var tint: Color {
+        switch self {
+        case .confirmed:         return .red
+        case .firstOption:       return .orange
+        case .personalBlock:     return .purple
+        case .secondOption:      return .yellow
+        case .availableWithNote: return .green
+        case .available:         return .green
+        }
+    }
+
+    /// The row already shows the detail underneath, so the status itself stays
+    /// short. The full wording is what gets copied.
+    var shortLabel: String {
+        switch self {
+        case .confirmed:         return "Unavailable"
+        case .firstOption:       return "Unavailable (1st optioned)"
+        case .personalBlock:     return "Unavailable (personal)"
+        case .secondOption:      return "Available (2nd optioned)"
+        case .availableWithNote: return "Available"
+        case .available:         return "Available"
+        }
+    }
+}
+
+struct ProblemBanner: View {
+    let problems: ResolvedMapping
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !problems.missing.isEmpty {
+                Label("Missing: \(problems.missing.map(\.title).joined(separator: ", "))",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Text("Those tiers read as empty, which can show a booked day as free.")
+                    .foregroundStyle(.secondary)
+            }
+            if !problems.healed.isEmpty {
+                Text("Re-matched by name: \(problems.healed.map(\.title).joined(separator: ", "))")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

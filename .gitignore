@@ -284,3 +284,4 @@ mac/.build/
 mac/.swiftpm/
 *.xcuserstate
 xcuserdata/
+mac/build/
