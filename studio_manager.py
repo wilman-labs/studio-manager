@@ -13,6 +13,8 @@ ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
 ENV_TEMPLATE = """\
 # Studio Manager environment config
 # Paste your live iCal (webcal://) feed URLs below for each calendar, then rerun.
+# To combine several calendars into one, separate the links with a comma:
+#   CAL_PERSONAL=webcal://first-link,webcal://second-link
 
 CAL_CONFIRMED=
 CAL_1ST=
@@ -63,7 +65,7 @@ FETCH_TIMEOUT = 10  # seconds, per calendar
 
 LM_STUDIO_URL = "http://localhost:1234/v1"
 API_KEY = os.getenv("LM_STUDIO_KEY")
-MODEL_NAME = "google/gemma-4-e4b"
+MODEL_NAME = "qwen/qwen3.8-27b"
 
 if API_KEY is None:
     print("\n❌ ERROR: API Key not found!")
@@ -117,14 +119,85 @@ def resolve_model_name():
 
 MODEL_NAME = resolve_model_name()
 
-# Highest to lowest priority. PERSONAL is deliberately excluded here — it never
-# blocks availability on its own, it just gets attached as a note.
-PRIORITY_ORDER = ["CONFIRMED", "1ST_OPTION", "2ND_OPTION"]
+# Personal events normally just add a note. A personal event blocks the day
+# (Unavailable) when it's all-day, or when it takes up at least this many
+# hours of the working day (09:00-18:00) on that date. E.g. a wedding running
+# Fri 17:00 to Tue 18:00 blocks Mon and Tue, but Fri stays Available with a note.
+WORK_START = datetime.strptime("09:00", "%H:%M").time()
+WORK_END = datetime.strptime("18:00", "%H:%M").time()
+PERSONAL_BLOCK_HOURS = 4
+
+# Highest to lowest priority. Plain PERSONAL isn't here: it only adds a note.
+PRIORITY_ORDER = ["CONFIRMED", "1ST_OPTION", "PERSONAL_BLOCK", "2ND_OPTION"]
 STATUS_LABELS = {
     "CONFIRMED": "Unavailable (Confirmed)",
     "1ST_OPTION": "Unavailable (1st optioned)",
+    "PERSONAL_BLOCK": "Unavailable (Personal)",
     "2ND_OPTION": "Available (2nd optioned)",
 }
+
+
+def _to_local_date(value):
+    """date or datetime -> local calendar date. Timezone-aware datetimes are
+    converted to the machine's local zone first, so an event stored in UTC
+    lands on the right UK day."""
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone()
+        return value.date(), value.time()
+    return value, None
+
+
+def _event_day_span(event):
+    """
+    Returns (first_day, last_day) inclusive for an event, or None.
+    iCal DTEND is exclusive: an all-day event ending on the 30th covers up to
+    the 29th, and a timed event ending at exactly 00:00 doesn't touch that day.
+    """
+    dtstart = event.get('dtstart')
+    if dtstart is None:
+        return None
+    first_day, _ = _to_local_date(dtstart.dt)
+
+    dtend = event.get('dtend')
+    if dtend is None:
+        duration = event.get('duration')
+        if duration is None:
+            return first_day, first_day
+        end_value = dtstart.dt + duration.dt
+    else:
+        end_value = dtend.dt
+
+    last_day, end_time = _to_local_date(end_value)
+    if end_time is None or end_time == datetime.min.time():
+        last_day -= timedelta(days=1)  # exclusive end
+    return first_day, max(first_day, last_day)
+
+
+def _personal_blocks_day(event, day):
+    """True if a personal event should make `day` Unavailable: it's an all-day
+    event, or it overlaps the working day by PERSONAL_BLOCK_HOURS or more."""
+    start = event.get('dtstart').dt
+    if not isinstance(start, datetime):
+        return True  # all-day event
+
+    end_prop = event.get('dtend')
+    if end_prop is not None:
+        end = end_prop.dt
+    elif event.get('duration') is not None:
+        end = start + event.get('duration').dt
+    else:
+        return False  # timed event with no length: treat as a note
+
+    if start.tzinfo is not None:
+        start = start.astimezone().replace(tzinfo=None)
+    if end.tzinfo is not None:
+        end = end.astimezone().replace(tzinfo=None)
+
+    work_start = datetime.combine(day, WORK_START)
+    work_end = datetime.combine(day, WORK_END)
+    overlap = min(end, work_end) - max(start, work_start)
+    return overlap >= timedelta(hours=PERSONAL_BLOCK_HOURS)
 
 
 def fetch_events_by_day():
@@ -138,46 +211,59 @@ def fetch_events_by_day():
     today = datetime.now().date()
     end_date = today + timedelta(days=LOOKAHEAD_DAYS)
 
-    for priority, url in CALENDARS.items():
-        if not url:
-            continue
-
-        clean_url = url.replace("webcal://", "https://")
-
-        try:
-            response = requests.get(clean_url, timeout=FETCH_TIMEOUT)
-            response.raise_for_status()
-            gcal = Calendar.from_ical(response.content)
-
-            # Expands recurring events (RRULE, RDATE, EXDATE, and any
-            # one-off overridden instances) into their actual occurrences
-            # within the lookahead window. Without this step, a weekly
-            # recurring event only shows up on its very first occurrence —
-            # every later instance is invisible to icalendar's plain walk().
-            occurrences = recurring_ical_events.of(gcal).between(today, end_date)
-
-            for occurrence in occurrences:
-                summary = str(occurrence.get('summary'))
-                dtstart = occurrence.get('dtstart').dt
-
-                if isinstance(dtstart, datetime):
-                    start_date = dtstart.date()
-                elif isinstance(dtstart, date):
-                    start_date = dtstart
-                else:
-                    continue
-
-                if today <= start_date <= end_date:
-                    events_by_day.setdefault(start_date, []).append((priority, summary))
-
-        except requests.exceptions.RequestException as e:
-            print(f"⚠️  Couldn't reach {priority} calendar ({type(e).__name__}: {e})")
-            failed_calendars.append(priority)
-        except Exception as e:
-            print(f"⚠️  Couldn't parse {priority} calendar ({type(e).__name__}: {e})")
-            failed_calendars.append(priority)
+    for priority, url_list in CALENDARS.items():
+        # Each .env entry can hold several links separated by commas, e.g. two
+        # personal calendars both feeding PERSONAL.
+        urls = [u.strip() for u in (url_list or "").split(",") if u.strip()]
+        for n, url in enumerate(urls, start=1):
+            label = priority if len(urls) == 1 else f"{priority} #{n}"
+            _fetch_one_calendar(url, priority, label, today, end_date,
+                                events_by_day, failed_calendars)
 
     return events_by_day, failed_calendars
+
+
+def _fetch_one_calendar(url, priority, label, today, end_date, events_by_day, failed_calendars):
+    """Downloads one iCal link and adds its events to events_by_day."""
+    clean_url = url.replace("webcal://", "https://")
+
+    try:
+        response = requests.get(clean_url, timeout=FETCH_TIMEOUT)
+        response.raise_for_status()
+        gcal = Calendar.from_ical(response.content)
+
+        # Expands recurring events (RRULE, RDATE, EXDATE, and any
+        # one-off overridden instances) into their actual occurrences
+        # within the lookahead window. Without this step, a weekly
+        # recurring event only shows up on its very first occurrence —
+        # every later instance is invisible to icalendar's plain walk().
+        occurrences = recurring_ical_events.of(gcal).between(today, end_date)
+
+        for occurrence in occurrences:
+            summary = str(occurrence.get('summary'))
+            span = _event_day_span(occurrence)
+            if span is None:
+                continue
+            first_day, last_day = span
+
+            # Multi-day events (a wedding weekend, a 3-day shoot) land on
+            # every day they cover, not just the day they start. Clamped
+            # to the lookahead window so an event that began before today
+            # but is still running also shows up.
+            d = max(first_day, today)
+            while d <= min(last_day, end_date):
+                day_priority = priority
+                if priority == "PERSONAL" and _personal_blocks_day(occurrence, d):
+                    day_priority = "PERSONAL_BLOCK"
+                events_by_day.setdefault(d, []).append((day_priority, summary))
+                d += timedelta(days=1)
+
+    except requests.exceptions.RequestException as e:
+        print(f"⚠️  Couldn't reach {label} calendar ({type(e).__name__}: {e})")
+        failed_calendars.append(label)
+    except Exception as e:
+        print(f"⚠️  Couldn't parse {label} calendar ({type(e).__name__}: {e})")
+        failed_calendars.append(label)
 
 
 # ------------------------------------------------------------------------------
@@ -287,6 +373,51 @@ def _find_date_mentions(query):
     return mentions
 
 
+def _month_word_spans_used_by_day_mentions(query):
+    """Character spans of month words already consumed by an explicit
+    day+month match (e.g. the 'September' in '8th September'), so a bare
+    month-name scan below doesn't also treat it as a whole-month request."""
+    spans = []
+    for m in DAY_FIRST_RE.finditer(query):
+        if m.group(3) and m.group(3).lower() in MONTH_NAMES:
+            spans.append(m.span(3))
+    for m in MONTH_FIRST_RE.finditer(query):
+        if m.group(1).lower() in MONTH_NAMES:
+            spans.append(m.span(1))
+    return spans
+
+
+def _bare_month_windows(query, today):
+    """
+    Handles a month named on its own with no day number — 'what's happening
+    in September' — which _find_date_mentions deliberately doesn't catch.
+    Without this, a query like that falls through to the full 90-day
+    fallback grid and leaves the LLM to do its own date filtering across the
+    whole lookahead, which for a reasoning model can turn into a very long
+    (and expensive) chain of thought.
+    """
+    used_spans = _month_word_spans_used_by_day_mentions(query)
+    windows = []
+    for m in re.finditer(r'\b([A-Za-z]+)\b', query):
+        month = MONTH_NAMES.get(m.group(1).lower())
+        if not month:
+            continue
+        if any(a <= m.start() < b for a, b in used_spans):
+            continue  # already part of an explicit day+month mention
+
+        candidate = date(today.year, month, 1)
+        _, candidate_end = _month_bounds(candidate)
+        if candidate_end < today:
+            candidate = date(today.year + 1, month, 1)
+
+        start, end = _month_bounds(candidate)
+        start = max(today, start)
+        end = min(today + timedelta(days=LOOKAHEAD_DAYS - 1), end)
+        if start <= end:
+            windows.append((start, end))
+    return windows
+
+
 def _resolve_anchor(day, month, today):
     """Turns a (day, month) mention into an actual upcoming date."""
     if month:
@@ -329,6 +460,7 @@ def extract_date_windows(query, today):
         return None
 
     windows = _relative_phrase_windows(query, today)
+    windows += _bare_month_windows(query, today)
 
     for day, month in _find_date_mentions(query):
         anchor = _resolve_anchor(day, month, today)
@@ -375,6 +507,104 @@ def _compress_grid_lines(entries):
     return lines
 
 
+EVENT_KIND = {
+    "CONFIRMED": "Confirmed",
+    "1ST_OPTION": "1st option",
+    "2ND_OPTION": "2nd option",
+    "PERSONAL_BLOCK": "Personal",
+    "PERSONAL": "Personal",
+}
+
+
+def compute_day_statuses(events_by_day, include_weekends=False):
+    """
+    One entry per day in the lookahead:
+      (date, grid_status, client_status, note)
+    grid_status   full label for the LLM, e.g. 'Unavailable (Personal: Wedding)'
+    client_status just 'Available' / 'Unavailable', safe to send to a client
+    note          what's actually on that day, for your reference only
+    """
+    today = datetime.now().date()
+    days = []
+    for i in range(LOOKAHEAD_DAYS):
+        d = today + timedelta(days=i)
+        if not include_weekends and d.weekday() >= 5:  # Sat=5, Sun=6
+            continue
+
+        day_events = events_by_day.get(d, [])
+        present = {p for p, _ in day_events}
+
+        status = "Available"
+        for p in PRIORITY_ORDER:
+            if p in present:
+                status = STATUS_LABELS[p]
+                if p == "PERSONAL_BLOCK":
+                    names = [s for q, s in day_events if q == "PERSONAL_BLOCK"]
+                    status = f"Unavailable (Personal: {'; '.join(names)})"
+                break
+
+        if status == "Available":
+            personal_notes = [s for p, s in day_events if p == "PERSONAL"]
+            if personal_notes:
+                status += f" (Note: {'; '.join(personal_notes)})"
+
+        # Options are shown to clients; job names and personal plans aren't.
+        # Follows the same priority as the grid, so a confirmed job still
+        # reads plain Unavailable even if the day also carries an option.
+        if status in (STATUS_LABELS["1ST_OPTION"], STATUS_LABELS["2ND_OPTION"]):
+            client_status = status
+        elif status.startswith("Unavailable"):
+            client_status = "Unavailable"
+        else:
+            client_status = "Available"
+        note = "; ".join(f"{EVENT_KIND[p]}: {s}" for p, s in day_events)
+        days.append((d, status, client_status, note))
+    return days
+
+
+def email_windows(query, today):
+    """
+    Date ranges for the copy/paste email block. Same as the LLM windows,
+    except a named date ('w/c 8th sep') becomes just that Mon-Sun week rather
+    than the padded two-week window the LLM gets.
+    """
+    if any(kw in query.lower() for kw in FULL_RANGE_KEYWORDS):
+        return None
+    windows = _relative_phrase_windows(query, today) + _bare_month_windows(query, today)
+    for day, month in _find_date_mentions(query):
+        anchor = _resolve_anchor(day, month, today)
+        if anchor is None:
+            continue
+        start, end = _week_bounds(anchor)
+        start = max(today, start)
+        end = min(today + timedelta(days=LOOKAHEAD_DAYS - 1), end)
+        if start <= end:
+            windows.append((start, end))
+    return sorted(set(windows)) or None
+
+
+def build_email_block(events_by_day, windows, include_weekends=False):
+    """Plain-text availability list for pasting into an email (no notes),
+    followed by a notes section for your own reference."""
+    days = [entry for entry in compute_day_statuses(events_by_day, include_weekends)
+            if any(w[0] <= entry[0] <= w[1] for w in windows)]
+    if not days:
+        return None
+
+    # e.g. "Mon 28 Sep: Available". Built by hand so there's no leading zero
+    # on the day and it behaves the same on every OS.
+    def fmt(d):
+        return f"{d.strftime('%a')} {d.day} {d.strftime('%b')}"
+
+    email_lines = [f"{fmt(d)}: {client}" for d, _, client, _ in days]
+    note_lines = [f"{fmt(d)}: {note}" for d, _, _, note in days if note]
+
+    block = "\n".join(email_lines)
+    if note_lines:
+        block += "\n\nNotes (your reference only):\n" + "\n".join(note_lines)
+    return block
+
+
 def build_calendar_grid(events_by_day, windows=None, include_weekends=False):
     """
     Builds the availability grid in Python — date, weekday, and status are
@@ -389,29 +619,8 @@ def build_calendar_grid(events_by_day, windows=None, include_weekends=False):
     full lookahead is emitted with consecutive identical-status days
     collapsed into a single range line.
     """
-    today = datetime.now().date()
-
-    all_days = []
-    for i in range(LOOKAHEAD_DAYS):
-        d = today + timedelta(days=i)
-        if not include_weekends and d.weekday() >= 5:  # Sat=5, Sun=6
-            continue
-
-        day_events = events_by_day.get(d, [])
-        present = {p for p, _ in day_events}
-
-        status = "Available"
-        for p in PRIORITY_ORDER:
-            if p in present:
-                status = STATUS_LABELS[p]
-                break
-
-        if status == "Available":
-            personal_notes = [s for p, s in day_events if p == "PERSONAL"]
-            if personal_notes:
-                status += f" (Note: {'; '.join(personal_notes)})"
-
-        all_days.append((d, d.strftime('%A'), status))
+    all_days = [(d, d.strftime('%A'), status)
+                for d, status, _, _ in compute_day_statuses(events_by_day, include_weekends)]
 
     if windows:
         selected = [entry for entry in all_days if any(w[0] <= entry[0] <= w[1] for w in windows)]
@@ -509,11 +718,17 @@ def run_studio_manager():
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt}
                 ],
-                temperature=0
+                temperature=0,
+                max_tokens=2000  # circuit breaker — stops a bad query from
+                                 # spinning indefinitely on a reasoning model
             )
             elapsed = time.perf_counter() - request_started
-            print("\nStudio Manager Response:\n", completion.choices[0].message.content)
+            choice = completion.choices[0]
+            print("\nStudio Manager Response:\n", choice.message.content)
             print(f"\n⏱  {elapsed:.2f}s ({MODEL_NAME})")
+            if choice.finish_reason == "length":
+                print("⚠️  Cut off at the token limit — likely went down a long reasoning tangent. "
+                      "Try narrowing the question (a specific week or month) if this keeps happening.")
         except Exception as e:
             if "model_not_found" in str(e) or "Invalid model identifier" in str(e):
                 print(f"\n❌ LM Studio no longer has '{MODEL_NAME}' loaded (it may have been "
@@ -522,6 +737,16 @@ def run_studio_manager():
                       "currently loaded.\n")
             else:
                 print(f"\n❌ Error connecting to LM Studio: {e}")
+
+        # Built straight from the calendar data in Python, not by the LLM, so
+        # it's always accurate and prints even if the model call fails.
+        e_windows = email_windows(user_query, today)
+        if e_windows:
+            block = build_email_block(events_by_day, e_windows, include_weekends)
+            if block:
+                print("\n---------- Copy for email ----------\n")
+                print(block)
+                print("\n------------------------------------")
 
 
 if __name__ == "__main__":

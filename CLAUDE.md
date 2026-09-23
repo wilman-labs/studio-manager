@@ -1,0 +1,68 @@
+# Studio Manager
+
+CLI tool that answers "when am I free?" questions about David's photography studio calendar. Pulls live iCal feeds, works out availability in Python, then asks a local LLM (LM Studio) to phrase the answer.
+
+Run: `python3 studio_manager.py` (underscore, not hyphen). Deps: `requests icalendar recurring_ical_events openai python-dotenv`.
+
+## Ground rules
+
+- **Never access David's calendars directly** (don't fetch the feed URLs, don't read them out of `.env`). Test with synthetic events built in code.
+- Don't edit `.env`. David edits it himself.
+- The LLM must never calculate dates, weekdays or statuses. All of that is done in Python and handed to the model as a finished grid. This was the fix for the original bug (model paired dates with the wrong weekdays).
+- David prefers terse, direct replies. No em dashes.
+
+## Config (`.env`)
+
+```
+CAL_CONFIRMED=
+CAL_1ST=
+CAL_2ND=
+CAL_PERSONAL=
+LM_STUDIO_KEY=
+```
+
+Each `CAL_` line can hold several links separated by commas; they're merged into that tier. If `.env` is missing the script writes this template and exits.
+
+`MODEL_NAME` near the top of the script is currently `qwen/qwen3.8-27b`. If left as `"model-identifier"` it auto-picks the only loaded LM Studio model, or lists them if several are loaded.
+
+## Availability rules
+
+Priority, highest first: CONFIRMED > 1ST_OPTION > PERSONAL_BLOCK > 2ND_OPTION > plain PERSONAL.
+
+| Situation | Grid / LLM label | Email label |
+|---|---|---|
+| Confirmed job | Unavailable (Confirmed) | Unavailable |
+| 1st option | Unavailable (1st optioned) | Unavailable (1st optioned) |
+| Personal event that blocks | Unavailable (Personal: name) | Unavailable |
+| 2nd option | Available (2nd optioned) | Available (2nd optioned) |
+| Short personal event | Available (Note: name) | Available |
+| Nothing | Available | Available |
+
+A personal event blocks a day if it's all-day, or overlaps 09:00-18:00 by `PERSONAL_BLOCK_HOURS` (4) or more.
+
+- Working days Mon-Fri; weekends are dropped unless the query mentions weekend/Saturday/Sunday.
+- Lookahead 90 days.
+- Multi-day events are spread across every day they cover. iCal DTEND is exclusive (all-day end date, or a timed end at 00:00, doesn't count as a covered day). Timezone-aware times are converted to local time first.
+- Recurring events are expanded with `recurring_ical_events`.
+- If any calendar link fails to download or parse, the query is aborted rather than answered with gaps.
+
+## Query windowing (token saving)
+
+Python parses the query and only sends the relevant grid rows to the LLM:
+- explicit dates ("8th", "8th sep", "Sep 8") -> padded window around the date
+- "this/next week", "next two weeks", "this/next month", "next two months"
+- a bare month name ("what's on in September")
+- "all/everything/full/whole/entire" -> full range
+- otherwise -> full 90 days, with runs of identical days collapsed into ranges
+
+`max_tokens=2000` caps the LLM reply; a cut-off reply prints a warning.
+
+## Output
+
+1. LLM response, then a timing line `⏱ Xs (model)` covering only the LLM call.
+2. "Copy for email" block built in Python (not by the LLM): `Mon 28 Sep: Available` lines with no notes, then "Notes (your reference only)" listing what's on each day. For a named date the email block covers just that Mon-Sun week.
+
+## History / open threads
+
+- Model speed: qwen3.8-27b (dense, thinking on) is ~18 tok/s on M1 Max 64GB and can think for a very long time. Options discussed: gpt-oss-20b with reasoning effort set low/medium, or Qwen3-30B-A3B-Instruct-2507 (no thinking). Also suggested lowering LM Studio context length to ~8-16k.
+- Personal events on a second calendar weren't being picked up; fixed by comma-separated links. David is adding the second link himself.
