@@ -1,0 +1,167 @@
+import Foundation
+
+/// One calendar assigned to a tier.
+///
+/// The title is stored alongside the identifier on purpose. A subscribed
+/// calendar that gets removed and re-added in Calendar.app comes back with a
+/// new `calendarIdentifier`, which would silently orphan the mapping and make
+/// the app report a booked day as free. Keeping the title lets `resolve`
+/// recognise it and heal the binding.
+public struct CalendarBinding: Codable, Hashable, Sendable {
+    public var identifier: String
+    public var title: String
+
+    public init(identifier: String, title: String) {
+        self.identifier = identifier
+        self.title = title
+    }
+
+    public init(_ ref: CalendarRef) {
+        self.identifier = ref.id
+        self.title = ref.title
+    }
+}
+
+/// Which calendars feed which tier. Several calendars can feed one tier, which
+/// is what the comma-separated `CAL_` lines did in the Python `.env`.
+public struct TierMapping: Codable, Equatable, Sendable {
+    /// Keyed by `CalendarTier.rawValue`. JSONEncoder only writes a dictionary
+    /// as an object when the key is String or Int, so an enum-keyed dictionary
+    /// would silently serialise as a flat array. Keying by raw value keeps the
+    /// stored JSON readable and stable.
+    private var bindings: [String: [CalendarBinding]]
+
+    public init() {
+        self.bindings = [:]
+    }
+
+    public subscript(tier: CalendarTier) -> [CalendarBinding] {
+        get { bindings[tier.rawValue] ?? [] }
+        set { bindings[tier.rawValue] = newValue.isEmpty ? nil : newValue }
+    }
+
+    public mutating func assign(_ ref: CalendarRef, to tier: CalendarTier) {
+        // A calendar feeding two tiers would make its events count twice under
+        // conflicting priorities, so assigning moves it rather than copies it.
+        for t in CalendarTier.allCases {
+            self[t] = self[t].filter { $0.identifier != ref.id }
+        }
+        self[tier] = self[tier] + [CalendarBinding(ref)]
+    }
+
+    public mutating func unassign(_ ref: CalendarRef) {
+        for t in CalendarTier.allCases {
+            self[t] = self[t].filter { $0.identifier != ref.id }
+        }
+    }
+
+    public func tier(for ref: CalendarRef) -> CalendarTier? {
+        CalendarTier.allCases.first { self[$0].contains { $0.identifier == ref.id } }
+    }
+
+    /// Tiers with nothing mapped to them. The Python version hard-exited when a
+    /// `CAL_` line was missing; here it's surfaced so the UI can say which
+    /// tier still needs a calendar rather than refusing to start.
+    public var unmappedTiers: [CalendarTier] {
+        CalendarTier.allCases.filter { self[$0].isEmpty }
+    }
+}
+
+// MARK: - Resolving against what's actually on the machine
+
+public struct ResolvedMapping: Equatable, Sendable {
+    /// Calendar identifiers to read, per tier, all confirmed to exist.
+    public var identifiers: [CalendarTier: [String]]
+    /// Bindings whose identifier changed but were matched back by title.
+    public var healed: [CalendarBinding]
+    /// Bindings that no longer match any calendar on this Mac.
+    public var missing: [CalendarBinding]
+
+    public var hasProblems: Bool { !healed.isEmpty || !missing.isEmpty }
+}
+
+extension TierMapping {
+    /// Matches stored bindings against the calendars currently available.
+    ///
+    /// Identifier first, then title as a fallback. A title match rewrites the
+    /// stored identifier so the repair is permanent, and is reported so the UI
+    /// can mention it rather than fixing things silently.
+    public func resolve(against available: [CalendarRef]) -> (mapping: TierMapping, result: ResolvedMapping) {
+        let byIdentifier = Dictionary(available.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // Ambiguous titles are dropped rather than guessed at: picking the
+        // wrong "Personal" is exactly the failure that hides a booking.
+        var titleCounts: [String: Int] = [:]
+        for ref in available { titleCounts[ref.title, default: 0] += 1 }
+        let byUniqueTitle = Dictionary(
+            available.filter { titleCounts[$0.title] == 1 }.map { ($0.title, $0) },
+            uniquingKeysWith: { a, _ in a }
+        )
+
+        var repaired = self
+        var identifiers: [CalendarTier: [String]] = [:]
+        var healed: [CalendarBinding] = []
+        var missing: [CalendarBinding] = []
+
+        for tier in CalendarTier.allCases {
+            var live: [String] = []
+            var rebuilt: [CalendarBinding] = []
+
+            for binding in self[tier] {
+                if let ref = byIdentifier[binding.identifier] {
+                    live.append(ref.id)
+                    // Keep the stored title current if it was renamed.
+                    rebuilt.append(CalendarBinding(ref))
+                } else if let ref = byUniqueTitle[binding.title] {
+                    live.append(ref.id)
+                    rebuilt.append(CalendarBinding(ref))
+                    healed.append(binding)
+                } else {
+                    missing.append(binding)
+                    rebuilt.append(binding)  // keep it, so it can come back
+                }
+            }
+
+            repaired[tier] = rebuilt
+            if !live.isEmpty { identifiers[tier] = live }
+        }
+
+        return (repaired, ResolvedMapping(identifiers: identifiers, healed: healed, missing: missing))
+    }
+}
+
+// MARK: - Persistence
+
+/// Stored in UserDefaults. These are calendar identifiers and names, not
+/// credentials, so there's nothing here that needs the Keychain. That is the
+/// whole point of moving to EventKit: the webcal URLs, which *are* bearer
+/// credentials, stay in Calendar.app and never reach this app.
+public struct TierMappingStore {
+    public static let defaultsKey = "tierMapping"
+
+    /// An explicit suite so the CLI and the app read the same mapping. Without
+    /// it each binary gets its own domain keyed on its process name, and the
+    /// mapping set up in one would be invisible to the other.
+    public static let suiteName = "com.davidwilman.studio-manager"
+
+    public static var shared: TierMappingStore {
+        TierMappingStore(defaults: UserDefaults(suiteName: suiteName) ?? .standard)
+    }
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public func load() -> TierMapping {
+        guard let data = defaults.data(forKey: Self.defaultsKey),
+              let decoded = try? JSONDecoder().decode(TierMapping.self, from: data)
+        else { return TierMapping() }
+        return decoded
+    }
+
+    public func save(_ mapping: TierMapping) {
+        guard let data = try? JSONEncoder().encode(mapping) else { return }
+        defaults.set(data, forKey: Self.defaultsKey)
+    }
+}

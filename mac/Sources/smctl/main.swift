@@ -1,0 +1,158 @@
+import Foundation
+import StudioManagerKit
+
+// Phase 1 harness. Proves the EventKit path and drives the tier mapping from
+// the terminal, before any of it is wired to a UI.
+
+let store = TierMappingStore.shared
+
+func usage() -> Never {
+    print("""
+    smctl - Studio Manager calendar setup
+
+      smctl demo         Show the mapping flow against fake calendars.
+                         Touches no real calendar and needs no permission.
+      smctl calendars    List the calendars on this Mac. Prompts for access
+                         the first time.
+      smctl map <tier> <name-or-id>    Assign a calendar to a tier.
+      smctl unmap <name-or-id>         Remove a calendar from its tier.
+      smctl show         Show the current mapping and flag any problems.
+      smctl reset        Clear the mapping.
+
+    Tiers: confirmed, first, second, personal
+    """)
+    exit(1)
+}
+
+func tier(named raw: String) -> CalendarTier {
+    switch raw.lowercased() {
+    case "confirmed": return .confirmed
+    case "first", "1st", "firstoption": return .firstOption
+    case "second", "2nd", "secondoption": return .secondOption
+    case "personal": return .personal
+    default:
+        print("Unknown tier '\(raw)'. Use: confirmed, first, second, personal")
+        exit(1)
+    }
+}
+
+func describe(_ mapping: TierMapping, available: [CalendarRef]) {
+    let (repaired, result) = mapping.resolve(against: available)
+    if repaired != mapping { store.save(repaired) }
+
+    for t in CalendarTier.allCases {
+        let bound = repaired[t]
+        let names = bound.isEmpty ? "(nothing mapped)" : bound.map(\.title).joined(separator: ", ")
+        print(String(format: "  %-12s %@", (t.displayName as NSString).utf8String!, names))
+    }
+
+    if !result.healed.isEmpty {
+        print("\n  Note: re-matched by name after the identifier changed:")
+        for b in result.healed { print("    - \(b.title)") }
+    }
+    if !result.missing.isEmpty {
+        print("\n  WARNING: mapped but not found on this Mac:")
+        for b in result.missing { print("    - \(b.title)") }
+        print("  Those tiers will read as empty, which would show a booked day as free.")
+    }
+    let unmapped = repaired.unmappedTiers
+    if !unmapped.isEmpty {
+        print("\n  Still to map: \(unmapped.map(\.displayName).joined(separator: ", "))")
+    }
+}
+
+/// Resolves a user-typed calendar name or identifier to exactly one calendar.
+func findCalendar(_ needle: String, in available: [CalendarRef]) -> CalendarRef {
+    if let exact = available.first(where: { $0.id == needle }) { return exact }
+    let matches = available.filter { $0.title.lowercased() == needle.lowercased() }
+    if matches.count == 1 { return matches[0] }
+    if matches.isEmpty {
+        print("No calendar called '\(needle)'. Run 'smctl calendars' to see the list.")
+    } else {
+        print("'\(needle)' matches \(matches.count) calendars. Use the identifier instead:")
+        for m in matches { print("  \(m.id)  (\(m.sourceTitle))") }
+    }
+    exit(1)
+}
+
+func liveCalendars() async -> [CalendarRef] {
+    let source = EventKitCalendarSource()
+    do {
+        guard try await source.requestAccess() else {
+            print("Calendar access was not granted.")
+            exit(1)
+        }
+        return try source.calendars()
+    } catch {
+        print("\(error.localizedDescription)")
+        exit(1)
+    }
+}
+
+let args = Array(CommandLine.arguments.dropFirst())
+guard let command = args.first else { usage() }
+
+switch command {
+case "demo":
+    let available = try! FakeCalendarSource.sample.calendars()
+    print("Fake calendars (no real calendar touched):\n")
+    for c in available {
+        print("  \(c.title)  [\(c.sourceTitle)]\(c.isSubscribed ? "  subscribed" : "")")
+    }
+    var m = TierMapping()
+    print("\nBefore mapping:")
+    describe(m, available: available)
+
+    // Looked up by title rather than position so the demo can't drift out of
+    // step with the order the sample happens to be declared in.
+    func pick(_ title: String) -> CalendarRef { findCalendar(title, in: available) }
+    m.assign(pick("Confirmed Bookings"), to: .confirmed)
+    m.assign(pick("1st Options"), to: .firstOption)
+    m.assign(pick("2nd Options"), to: .secondOption)
+    m.assign(pick("Personal"), to: .personal)
+    m.assign(pick("Family"), to: .personal)   // two calendars feeding one tier
+    print("\nAfter mapping:")
+    describe(m, available: available)
+
+case "calendars":
+    let available = await liveCalendars()
+    print("Calendars on this Mac:\n")
+    for c in available {
+        let tag = store.load().tier(for: c).map { " -> \($0.displayName)" } ?? ""
+        print("  \(c.title)  [\(c.sourceTitle)]\(c.isSubscribed ? "  subscribed" : "")\(tag)")
+        print("    id: \(c.id)")
+    }
+
+case "map":
+    guard args.count == 3 else { usage() }
+    let t = tier(named: args[1])
+    let available = await liveCalendars()
+    let cal = findCalendar(args[2], in: available)
+    var m = store.load()
+    m.assign(cal, to: t)
+    store.save(m)
+    print("Mapped '\(cal.title)' to \(t.displayName).\n")
+    describe(m, available: available)
+
+case "unmap":
+    guard args.count == 2 else { usage() }
+    let available = await liveCalendars()
+    let cal = findCalendar(args[1], in: available)
+    var m = store.load()
+    m.unassign(cal)
+    store.save(m)
+    print("Unmapped '\(cal.title)'.\n")
+    describe(m, available: available)
+
+case "show":
+    let available = await liveCalendars()
+    print("Current mapping:\n")
+    describe(store.load(), available: available)
+
+case "reset":
+    store.save(TierMapping())
+    print("Mapping cleared.")
+
+default:
+    usage()
+}

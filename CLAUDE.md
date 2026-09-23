@@ -66,3 +66,31 @@ Python parses the query and only sends the relevant grid rows to the LLM:
 
 - Model speed: qwen3.8-27b (dense, thinking on) is ~18 tok/s on M1 Max 64GB and can think for a very long time. Options discussed: gpt-oss-20b with reasoning effort set low/medium, or Qwen3-30B-A3B-Instruct-2507 (no thinking). Also suggested lowering LM Studio context length to ~8-16k.
 - Personal events on a second calendar weren't being picked up; fixed by comma-separated links. David is adding the second link himself.
+
+## macOS app (`mac/`)
+
+Swift package, the eventual replacement for the CLI. Reads calendars through
+**EventKit** (whatever is subscribed in Calendar.app) rather than fetching
+webcal URLs, which deletes the feed fetching, `.env` credentials, iCal
+parsing, recurrence expansion and timezone handling.
+
+- `StudioManagerKit` — library. Tiers, calendar refs, tier mapping, EventKit source.
+- `smctl` — terminal harness for setup, not the shipping app.
+- `swift test` runs the suite. `swift run smctl demo` exercises the mapping
+  against fake calendars and needs no calendar permission.
+
+Same rule as the Python side: **don't run the commands that read David's real
+calendars** (`smctl calendars`, `map`, `unmap`, `show`). Write and build them,
+let David run them. Use `FakeCalendarSource` for anything that needs data.
+
+Tier mapping is stored in UserDefaults suite `com.davidwilman.studio-manager`,
+keyed by identifier with the calendar title kept as a fallback: a subscription
+removed and re-added in Calendar.app comes back with a new identifier, and
+without the fallback the tier silently empties and a booked day reads as free.
+Ambiguous titles are reported rather than guessed.
+
+Known tradeoff vs the CLI: EventKit reads whatever Calendar.app last synced.
+There is no public API to force-refresh a subscribed calendar and no exposed
+last-refreshed timestamp, so the CLI's "abort rather than answer with gaps"
+guarantee can't be reproduced exactly. Decision was to accept it and rely on
+Calendar.app's refresh interval.

@@ -1,0 +1,171 @@
+import XCTest
+@testable import StudioManagerKit
+
+final class TierMappingTests: XCTestCase {
+
+    private func ref(_ id: String, _ title: String, source: String = "iCloud") -> CalendarRef {
+        CalendarRef(id: id, title: title, sourceTitle: source, isSubscribed: true)
+    }
+
+    // MARK: - Assignment
+
+    func testAssignMovesRatherThanCopies() {
+        // A calendar feeding two tiers would have its events counted twice
+        // under conflicting priorities.
+        let c = ref("a", "Confirmed")
+        var m = TierMapping()
+        m.assign(c, to: .confirmed)
+        m.assign(c, to: .personal)
+
+        XCTAssertTrue(m[.confirmed].isEmpty)
+        XCTAssertEqual(m[.personal].map(\.identifier), ["a"])
+        XCTAssertEqual(m.tier(for: c), .personal)
+    }
+
+    func testSeveralCalendarsCanFeedOneTier() {
+        // This is what the comma-separated CAL_ lines did in the Python .env.
+        var m = TierMapping()
+        m.assign(ref("p1", "Personal"), to: .personal)
+        m.assign(ref("p2", "Family"), to: .personal)
+        XCTAssertEqual(m[.personal].map(\.identifier), ["p1", "p2"])
+    }
+
+    func testUnmappedTiersReported() {
+        var m = TierMapping()
+        XCTAssertEqual(m.unmappedTiers.count, 4)
+        m.assign(ref("a", "Confirmed"), to: .confirmed)
+        XCTAssertEqual(m.unmappedTiers, [.firstOption, .secondOption, .personal])
+    }
+
+    func testUnassign() {
+        let c = ref("a", "Confirmed")
+        var m = TierMapping()
+        m.assign(c, to: .confirmed)
+        m.unassign(c)
+        XCTAssertNil(m.tier(for: c))
+    }
+
+    // MARK: - Resolution
+
+    func testResolveByIdentifier() {
+        let c = ref("a", "Confirmed Bookings")
+        var m = TierMapping()
+        m.assign(c, to: .confirmed)
+
+        let (_, result) = m.resolve(against: [c])
+        XCTAssertEqual(result.identifiers[.confirmed], ["a"])
+        XCTAssertFalse(result.hasProblems)
+    }
+
+    func testResubscribedCalendarIsHealedByTitle() {
+        // Removing and re-adding a subscription in Calendar.app gives it a new
+        // identifier. Without the title fallback the tier silently empties and
+        // a booked day reads as free.
+        var m = TierMapping()
+        m.assign(ref("old-id", "Confirmed Bookings"), to: .confirmed)
+
+        let live = ref("new-id", "Confirmed Bookings")
+        let (repaired, result) = m.resolve(against: [live])
+
+        XCTAssertEqual(result.identifiers[.confirmed], ["new-id"])
+        XCTAssertEqual(result.healed.map(\.title), ["Confirmed Bookings"])
+        XCTAssertTrue(result.missing.isEmpty)
+        // The repair is written back, so it only happens once.
+        XCTAssertEqual(repaired[.confirmed].map(\.identifier), ["new-id"])
+    }
+
+    func testRenamedCalendarKeepsWorkingAndUpdatesStoredTitle() {
+        var m = TierMapping()
+        m.assign(ref("a", "Old Name"), to: .confirmed)
+
+        let (repaired, result) = m.resolve(against: [ref("a", "New Name")])
+        XCTAssertEqual(result.identifiers[.confirmed], ["a"])
+        XCTAssertEqual(repaired[.confirmed].map(\.title), ["New Name"])
+        XCTAssertFalse(result.hasProblems)
+    }
+
+    func testAmbiguousTitleIsNotGuessed() {
+        // Two calendars called "Personal" on different accounts. Picking the
+        // wrong one is exactly the failure that hides a booking, so a missing
+        // identifier with a duplicated title is reported, not resolved.
+        var m = TierMapping()
+        m.assign(ref("gone", "Personal"), to: .personal)
+
+        let live = [ref("x", "Personal", source: "iCloud"),
+                    ref("y", "Personal", source: "Google")]
+        let (_, result) = m.resolve(against: live)
+
+        XCTAssertNil(result.identifiers[.personal])
+        XCTAssertEqual(result.missing.map(\.identifier), ["gone"])
+        XCTAssertTrue(result.healed.isEmpty)
+    }
+
+    func testMissingCalendarIsReportedAndRetained() {
+        var m = TierMapping()
+        m.assign(ref("gone", "Deleted Calendar"), to: .confirmed)
+
+        let (repaired, result) = m.resolve(against: [ref("other", "Something Else")])
+        XCTAssertNil(result.identifiers[.confirmed])
+        XCTAssertEqual(result.missing.map(\.title), ["Deleted Calendar"])
+        // Retained so re-adding the calendar restores the mapping.
+        XCTAssertEqual(repaired[.confirmed].map(\.identifier), ["gone"])
+    }
+
+    func testPartialTierSurvivesOneMissingCalendar() {
+        var m = TierMapping()
+        m.assign(ref("p1", "Personal"), to: .personal)
+        m.assign(ref("p2", "Family"), to: .personal)
+
+        let (_, result) = m.resolve(against: [ref("p1", "Personal")])
+        XCTAssertEqual(result.identifiers[.personal], ["p1"])
+        XCTAssertEqual(result.missing.map(\.title), ["Family"])
+    }
+
+    // MARK: - Persistence
+
+    func testPersistenceRoundTrip() throws {
+        let suite = "test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var m = TierMapping()
+        m.assign(ref("a", "Confirmed Bookings"), to: .confirmed)
+        m.assign(ref("p1", "Personal"), to: .personal)
+        m.assign(ref("p2", "Family"), to: .personal)
+
+        let store = TierMappingStore(defaults: defaults)
+        store.save(m)
+        XCTAssertEqual(store.load(), m)
+    }
+
+    func testEmptyStoreLoadsEmptyMapping() throws {
+        let suite = "test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(TierMappingStore(defaults: defaults).load().unmappedTiers.count, 4)
+    }
+
+    func testStoredJSONIsKeyedByTierName() throws {
+        // Guards the reason bindings are keyed by rawValue: JSONEncoder only
+        // writes a dictionary as an object for String/Int keys, so an
+        // enum-keyed dictionary would serialise as a flat array instead.
+        var m = TierMapping()
+        m.assign(ref("a", "Confirmed Bookings"), to: .confirmed)
+        let json = try XCTUnwrap(String(data: try JSONEncoder().encode(m), encoding: .utf8))
+        XCTAssertTrue(json.contains("confirmed"), "expected tier name as a key, got: \(json)")
+    }
+
+    // MARK: - Source protocol
+
+    func testFakeSourcePropagatesError() {
+        let source = FakeCalendarSource(refs: [], error: CalendarAccessError.denied)
+        XCTAssertThrowsError(try source.calendars())
+    }
+
+    func testPriorityOrderMatchesPythonRules() {
+        // Confirmed > 1st > 2nd, with plain personal absent because it only
+        // adds a note unless it qualifies as a block (decided per day).
+        XCTAssertEqual(CalendarTier.priorityOrder, [.confirmed, .firstOption, .secondOption])
+        XCTAssertFalse(CalendarTier.priorityOrder.contains(.personal))
+    }
+}

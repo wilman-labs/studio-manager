@@ -278,3 +278,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Swift / macOS app
+mac/.build/
+mac/.swiftpm/
+*.xcuserstate
+xcuserdata/
