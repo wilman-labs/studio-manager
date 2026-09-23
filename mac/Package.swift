@@ -13,6 +13,8 @@ let package = Package(
         .executableTarget(
             name: "smctl",
             dependencies: ["StudioManagerKit"],
+            // Consumed by the linker below, not copied in as a resource.
+            exclude: ["Info.plist"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             // EventKit access is gated by TCC, which needs a usage string in
             // an Info.plist. A plain SPM executable has no bundle, so the

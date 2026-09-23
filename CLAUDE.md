@@ -74,7 +74,9 @@ Swift package, the eventual replacement for the CLI. Reads calendars through
 webcal URLs, which deletes the feed fetching, `.env` credentials, iCal
 parsing, recurrence expansion and timezone handling.
 
-- `StudioManagerKit` — library. Tiers, calendar refs, tier mapping, EventKit source.
+- `StudioManagerKit` — library. Tiers, calendar refs, tier mapping, EventKit
+  source, and the availability rules (`AvailabilityEngine`, `DayAvailability`,
+  `EmailBlock`).
 - `smctl` — terminal harness for setup, not the shipping app.
 - `swift test` runs the suite. `swift run smctl demo` exercises the mapping
   against fake calendars and needs no calendar permission.
@@ -94,3 +96,24 @@ There is no public API to force-refresh a subscribed calendar and no exposed
 last-refreshed timestamp, so the CLI's "abort rather than answer with gaps"
 guarantee can't be reproduced exactly. Decision was to accept it and rely on
 Calendar.app's refresh interval.
+
+### Availability rules in Swift
+
+Ported from the Python, with the Python's synthetic-event tests translated to
+XCTest. Those tests are the specification: change a rule and change them
+together.
+
+`StudioEvent.daySpan` treats an end as exclusive only when it lands exactly on
+midnight. That single rule covers both conventions at once: iCal's exclusive
+DTEND and EventKit's habit of reporting an all-day end as 23:59:59 on the last
+covered day. Neither needs special-casing.
+
+Priority, highest first: confirmed > 1st option > personal block > 2nd option >
+plain personal note. A personal event blocks a day when it is all-day or takes
+up `personalBlockHours` (4) or more of 09:00-18:00, judged per day, so a
+wedding starting Friday evening leaves Friday available.
+
+`DayAvailability.kind` is the structured answer the UI colours by.
+`gridLabel` and `clientLabel` keep the exact wording of the Python output;
+`clientLabel` discloses options on purpose but never a job name or a personal
+plan.

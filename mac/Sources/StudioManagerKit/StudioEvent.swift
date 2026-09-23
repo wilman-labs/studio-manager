@@ -1,0 +1,64 @@
+import Foundation
+
+/// An event, reduced to what availability depends on.
+///
+/// Deliberately not an `EKEvent`, for the same reason the Python rules were
+/// tested against events built in code: the rules can then be exercised
+/// exhaustively without reading anyone's real calendar.
+public struct StudioEvent: Hashable, Sendable {
+    public var title: String
+    public var tier: CalendarTier
+    public var start: Date
+    public var end: Date
+    public var isAllDay: Bool
+
+    public init(title: String, tier: CalendarTier, start: Date, end: Date, isAllDay: Bool = false) {
+        self.title = title
+        self.tier = tier
+        self.start = start
+        self.end = end
+        self.isAllDay = isAllDay
+    }
+}
+
+/// Where events come from for a date range. EventKit in production, synthetic
+/// events in tests.
+public protocol EventSource {
+    func events(from: Date, to: Date) throws -> [StudioEvent]
+}
+
+extension StudioEvent {
+    /// First and last day this event covers, as start-of-day dates.
+    ///
+    /// The end is treated as exclusive only when it lands exactly on midnight.
+    /// That one rule covers both conventions at once: iCal's exclusive DTEND
+    /// (an all-day event ending on the 30th covers up to the 29th) and
+    /// EventKit's habit of reporting an all-day end as 23:59:59 on the last
+    /// covered day. Neither needs special-casing, and a timed event finishing
+    /// at exactly 00:00 correctly doesn't claim the new day.
+    public func daySpan(in calendar: Calendar) -> (first: Date, last: Date) {
+        let first = calendar.startOfDay(for: start)
+        var last = calendar.startOfDay(for: end)
+
+        if end > start && end == last {
+            // Ends exactly at midnight, so the final day isn't touched.
+            last = calendar.startOfDay(for: end.addingTimeInterval(-1))
+        }
+        return (first, max(first, last))
+    }
+
+    /// Whether a personal event should make `day` unavailable rather than just
+    /// leave a note: it's all-day, or it eats at least `blockHours` of the
+    /// working day. A wedding running Fri 17:00 to Tue 18:00 leaves Friday
+    /// available with a note and blocks the rest.
+    public func blocksWorkingDay(_ day: Date, rules: AvailabilityRules, calendar: Calendar) -> Bool {
+        if isAllDay { return true }
+
+        guard let workStart = calendar.date(bySettingHour: rules.workStartHour, minute: 0, second: 0, of: day),
+              let workEnd = calendar.date(bySettingHour: rules.workEndHour, minute: 0, second: 0, of: day)
+        else { return false }
+
+        let overlap = min(end, workEnd).timeIntervalSince(max(start, workStart))
+        return overlap >= rules.personalBlockHours * 3600
+    }
+}

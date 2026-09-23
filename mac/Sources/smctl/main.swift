@@ -17,6 +17,8 @@ func usage() -> Never {
       smctl map <tier> <name-or-id>    Assign a calendar to a tier.
       smctl unmap <name-or-id>         Remove a calendar from its tier.
       smctl show         Show the current mapping and flag any problems.
+      smctl availability [days]   Work out availability from your calendars.
+                         Defaults to 14 days.
       smctl reset        Clear the mapping.
 
     Tiers: confirmed, first, second, personal
@@ -114,6 +116,21 @@ case "demo":
     print("\nAfter mapping:")
     describe(m, available: available)
 
+    // Rules run against synthetic events, so this needs no calendar at all.
+    let cal = Calendar.current
+    let today = cal.startOfDay(for: Date())
+    let daysToMonday = (9 - cal.component(.weekday, from: today)) % 7
+    let monday = cal.date(byAdding: .day, value: daysToMonday == 0 ? 7 : daysToMonday, to: today)!
+    let events = sampleEvents(calendar: cal, from: monday)
+    let engine = AvailabilityEngine(rules: .default, calendar: cal)
+    let days = engine.days(from: monday,
+                           through: cal.date(byAdding: .day, value: 13, to: monday)!,
+                           events: events)
+
+    print("\nAvailability from synthetic events (a fortnight from \(gridFormatter.string(from: monday))):\n")
+    renderGrid(days)
+    renderEmail(days, calendar: cal)
+
 case "calendars":
     let available = await liveCalendars()
     print("Calendars on this Mac:\n")
@@ -148,6 +165,31 @@ case "show":
     let available = await liveCalendars()
     print("Current mapping:\n")
     describe(store.load(), available: available)
+
+case "availability":
+    let horizon = args.count > 1 ? Int(args[1]) ?? 14 : 14
+    let available = await liveCalendars()
+    let (repaired, resolved) = store.load().resolve(against: available)
+    store.save(repaired)
+
+    if resolved.hasProblems || !repaired.unmappedTiers.isEmpty {
+        print("Mapping problems, so this answer could hide a booking:\n")
+        describe(repaired, available: available)
+        print("\nFix those first with 'smctl map', then try again.")
+        exit(1)
+    }
+
+    let cal = Calendar.current
+    let start = cal.startOfDay(for: Date())
+    let end = cal.date(byAdding: .day, value: horizon, to: start)!
+    let source = EventKitEventSource(resolved: resolved)
+    let events = try source.events(from: start, to: end)
+    let engine = AvailabilityEngine(rules: .default, calendar: cal)
+    let days = engine.days(from: start, through: end, events: events)
+
+    print("Availability, next \(horizon) days:\n")
+    renderGrid(days)
+    renderEmail(days, calendar: cal)
 
 case "reset":
     store.save(TierMapping())
