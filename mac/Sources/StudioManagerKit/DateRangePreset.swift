@@ -44,8 +44,16 @@ public enum DateRangePreset: String, CaseIterable, Identifiable, Sendable {
             return (max(today, monday), Self.addDays(13, to: monday, calendar: calendar))
 
         case .nextFourWeeks:
+            // Runs from today, but where it ends depends on how much of this
+            // week is left. On a Monday or Tuesday there are still enough
+            // working days for this week to count as one of the four. From
+            // Wednesday on there aren't, so four whole weeks are added on top
+            // of whatever remains of this one.
             let monday = Self.startOfWeek(today, calendar: calendar)
-            return (max(today, monday), Self.addDays(27, to: monday, calendar: calendar))
+            let weekday = calendar.component(.weekday, from: today)  // Sun = 1
+            let thisWeekCounts = (weekday == 2 || weekday == 3)      // Mon or Tue
+            let weeksAfterThisOne = thisWeekCounts ? 3 : 4
+            return (today, Self.addDays(7 * weeksAfterThisOne + 6, to: monday, calendar: calendar))
 
         case .thisMonth:
             let first = Self.startOfMonth(today, calendar: calendar)

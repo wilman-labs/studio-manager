@@ -44,19 +44,44 @@ final class DateRangePresetTests: XCTestCase {
         XCTAssertEqual(r.end, d(2026, 10, 4))
     }
 
-    func testNextFourWeeksRunsToTheEndOfTheFourthWeek() {
-        let r = DateRangePreset.nextFourWeeks.range(from: wed, calendar: cal)
-        XCTAssertEqual(r.start, wed)
-        // Week of 21 Sep is the first, so the fourth ends Sunday 18 Oct.
-        XCTAssertEqual(r.end, d(2026, 10, 18))
-        XCTAssertEqual(cal.component(.weekday, from: r.end), 1, "should end on a Sunday")
+    /// Week of Mon 21 Sep 2026. Asked on a Monday or Tuesday this week counts
+    /// as one of the four, so it ends Sun 18 Oct. From Wednesday on it doesn't,
+    /// and four whole weeks are added after it, ending Sun 25 Oct.
+    func testNextFourWeeksCountsThisWeekOnMondayAndTuesday() {
+        for day in [d(2026, 9, 21), d(2026, 9, 22)] {
+            let r = DateRangePreset.nextFourWeeks.range(from: day, calendar: cal)
+            XCTAssertEqual(r.start, day, "must run from today, not from Monday")
+            XCTAssertEqual(r.end, d(2026, 10, 18),
+                           "\(day) is early enough for this week to count")
+        }
     }
 
-    func testFourWeeksIsLongerThanTwoWeeks() {
-        let two = DateRangePreset.nextTwoWeeks.range(from: wed, calendar: cal)
-        let four = DateRangePreset.nextFourWeeks.range(from: wed, calendar: cal)
-        XCTAssertEqual(two.start, four.start)
-        XCTAssertEqual(cal.dateComponents([.day], from: two.end, to: four.end).day, 14)
+    func testNextFourWeeksAddsAWholeExtraWeekFromWednesdayOn() {
+        // Wed, Thu, Fri, and the weekend, when this week has too little left
+        // in it to be one of the four.
+        for day in [d(2026, 9, 23), d(2026, 9, 24), d(2026, 9, 25),
+                    d(2026, 9, 26), d(2026, 9, 27)] {
+            let r = DateRangePreset.nextFourWeeks.range(from: day, calendar: cal)
+            XCTAssertEqual(r.start, day, "must run from today")
+            XCTAssertEqual(r.end, d(2026, 10, 25),
+                           "\(day) is too late for this week to count")
+        }
+    }
+
+    func testNextFourWeeksAlwaysEndsOnASunday() {
+        for offset in 0..<14 {
+            let day = DateRangePreset.addDays(offset, to: d(2026, 9, 21), calendar: cal)
+            let r = DateRangePreset.nextFourWeeks.range(from: day, calendar: cal)
+            XCTAssertEqual(cal.component(.weekday, from: r.end), 1,
+                           "range from \(day) ended on a \(cal.component(.weekday, from: r.end))")
+        }
+    }
+
+    func testTuesdayToWednesdayIsWhereTheExtraWeekAppears() {
+        let tue = DateRangePreset.nextFourWeeks.range(from: d(2026, 9, 22), calendar: cal)
+        let wed = DateRangePreset.nextFourWeeks.range(from: d(2026, 9, 23), calendar: cal)
+        XCTAssertEqual(cal.dateComponents([.day], from: tue.end, to: wed.end).day, 7,
+                       "one day later should buy exactly one more week")
     }
 
     func testThisMonthStartsTodayAndEndsOnTheLastDay() {
