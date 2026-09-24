@@ -109,9 +109,23 @@ DTEND and EventKit's habit of reporting an all-day end as 23:59:59 on the last
 covered day. Neither needs special-casing.
 
 Priority, highest first: confirmed > 1st option > personal block > 2nd option >
-plain personal note. A personal event blocks a day when it is all-day or takes
-up `personalBlockHours` (4) or more of 09:00-18:00, judged per day, so a
-wedding starting Friday evening leaves Friday available.
+plain personal note.
+
+A **timed** personal event blocks a day when it takes up `personalBlockHours`
+(4) or more of 09:00-18:00, judged per day, so a trip leaving Friday evening
+leaves Friday available.
+
+An **all-day** personal event blocks only when it spans
+`allDayBlockMinimumDays` (2) or more days. An all-day entry carries no time
+information: it says something pertains to that day, not that it consumes it.
+Treating every one as a full-day commitment made the least informative entries
+the most restrictive, so a fortnightly bin-day reminder was turning away work
+every other Friday. Length is what separates a marker (bin day, a birthday, a
+deadline) from a trip or a holiday. Set the threshold to 1 to restore the old
+behaviour.
+
+Note the Python CLI still has the old all-day rule and so still loses those
+Fridays.
 
 `DayAvailability.kind` is the structured answer the UI colours by.
 `gridLabel` and `clientLabel` keep the exact wording of the Python output;

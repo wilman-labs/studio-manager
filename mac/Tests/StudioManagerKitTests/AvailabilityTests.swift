@@ -75,8 +75,17 @@ final class AvailabilityTests: XCTestCase {
 
     // MARK: - Personal blocking
 
-    func testAllDayPersonalEventBlocks() {
-        let e = event("Wedding", .personal, thu, thu, allDay: true)
+    func testSingleDayAllDayEventDoesNotBlock() {
+        // A bin-day reminder or a birthday. It pertains to the day, it doesn't
+        // consume it, and it is not a reason to turn work down.
+        let e = event("Black binday", .personal, thu, thu, allDay: true)
+        XCTAssertFalse(e.blocksWorkingDay(thu, rules: .default, calendar: cal))
+    }
+
+    func testMultiDayAllDayEventBlocks() {
+        // A holiday entered as all-day genuinely takes the days out.
+        let e = event("Holiday", .personal, thu, d(2026, 9, 28), allDay: true)
+        XCTAssertEqual(e.dayCount(in: cal), 4)
         XCTAssertTrue(e.blocksWorkingDay(thu, rules: .default, calendar: cal))
     }
 
@@ -140,9 +149,9 @@ final class AvailabilityTests: XCTestCase {
 
     func testPersonalBlockNamesEventInGridButNotToClient() {
         let day = engine().days(from: thu, through: thu, events: [
-            event("Wedding", .personal, thu, thu, allDay: true)
+            event("Holiday", .personal, thu, d(2026, 9, 28), allDay: true)
         ])[0]
-        XCTAssertEqual(day.gridLabel, "Unavailable (Personal: Wedding)")
+        XCTAssertEqual(day.gridLabel, "Unavailable (Personal: Holiday)")
         XCTAssertEqual(day.clientLabel, "Unavailable")
         XCTAssertFalse(day.kind.isAvailable)
     }
@@ -152,14 +161,14 @@ final class AvailabilityTests: XCTestCase {
         // read as available.
         let k = kind([
             event("Pencilled", .secondOption, d(2026, 9, 24, 9), d(2026, 9, 24, 17)),
-            event("Wedding", .personal, thu, thu, allDay: true),
+            event("Holiday", .personal, thu, d(2026, 9, 28), allDay: true),
         ], on: thu)
-        XCTAssertEqual(k, .personalBlock(["Wedding"]))
+        XCTAssertEqual(k, .personalBlock(["Holiday"]))
     }
 
     func testFirstOptionOutranksPersonalBlock() {
         let k = kind([
-            event("Wedding", .personal, thu, thu, allDay: true),
+            event("Holiday", .personal, thu, d(2026, 9, 28), allDay: true),
             event("Big client", .firstOption, d(2026, 9, 24, 9), d(2026, 9, 24, 17)),
         ], on: thu)
         XCTAssertEqual(k, .firstOption)
@@ -247,11 +256,11 @@ final class AvailabilityTests: XCTestCase {
 
     func testClientOnlyDropsTheNotesSection() throws {
         let days = engine().days(from: thu, through: thu, events: [
-            event("Wedding", .personal, thu, thu, allDay: true)
+            event("Holiday", .personal, thu, d(2026, 9, 28), allDay: true)
         ])
         let client = try XCTUnwrap(EmailBlock.clientOnly(days: days, calendar: cal))
         XCTAssertEqual(client, "Thu 24 Sep: Unavailable")
-        XCTAssertFalse(client.contains("Wedding"))
+        XCTAssertFalse(client.contains("Holiday"))
     }
 
     func testEmailBlockWithNoNotesHasNoNotesSection() throws {

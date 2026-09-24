@@ -65,8 +65,20 @@ extension StudioEvent {
     /// leave a note: it's all-day, or it eats at least `blockHours` of the
     /// working day. A wedding running Fri 17:00 to Tue 18:00 leaves Friday
     /// available with a note and blocks the rest.
+    /// Number of days this event covers, inclusive.
+    public func dayCount(in calendar: Calendar) -> Int {
+        let span = daySpan(in: calendar)
+        return (calendar.dateComponents([.day], from: span.first, to: span.last).day ?? 0) + 1
+    }
+
     public func blocksWorkingDay(_ day: Date, rules: AvailabilityRules, calendar: Calendar) -> Bool {
-        if isAllDay { return true }
+        if isAllDay {
+            // An all-day entry carries no time information at all, so reading
+            // it as a full-day commitment treats the least informative entries
+            // as the most restrictive. A bin-day reminder is not a reason to
+            // turn work down. Length is what separates a marker from a trip.
+            return dayCount(in: calendar) >= rules.allDayBlockMinimumDays
+        }
 
         guard let workStart = calendar.date(bySettingHour: rules.workStartHour, minute: 0, second: 0, of: day),
               let workEnd = calendar.date(bySettingHour: rules.workEndHour, minute: 0, second: 0, of: day)

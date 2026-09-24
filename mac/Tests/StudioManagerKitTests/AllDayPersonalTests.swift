@@ -1,9 +1,12 @@
 import XCTest
 @testable import StudioManagerKit
 
-/// Does a birthday or a bin-day reminder block a working day on its own,
-/// with no wedding involved? Isolates each event so the answer can't be
-/// confused by something else landing on the same day.
+/// The all-day rule.
+///
+/// An all-day entry carries no time information. It says something pertains to
+/// that day, not that it consumes it. Reading it as a full-day commitment made
+/// the least informative entries the most restrictive, so a bin-day reminder
+/// turned work away. Length is what separates a marker from a trip.
 final class AllDayPersonalTests: XCTestCase {
     private let cal: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -15,114 +18,111 @@ final class AllDayPersonalTests: XCTestCase {
         cal.date(from: DateComponents(year: y, month: m, day: day, hour: h))!
     }
 
-    /// Friday 25 September 2026.
+    /// Friday 25 September 2026, the day Italy departs.
     private var fri: Date { d(2026, 9, 25) }
 
-    private func allDay(_ title: String) -> StudioEvent {
-        StudioEvent(title: title, tier: .personal, start: fri, end: fri, isAllDay: true)
+    private func reminder(_ title: String, on day: Date) -> StudioEvent {
+        StudioEvent(title: title, tier: .personal, start: day, end: day, isAllDay: true)
     }
 
-    private func kind(_ events: [StudioEvent]) -> DayAvailability.Kind {
-        AvailabilityEngine(rules: .default, calendar: cal)
-            .days(from: fri, through: fri, events: events)[0].kind
+    private func engine(_ rules: AvailabilityRules = .default) -> AvailabilityEngine {
+        AvailabilityEngine(rules: rules, calendar: cal)
     }
 
-    func testBinDayAloneBlocksTheWholeWorkingDay() {
-        XCTAssertEqual(kind([allDay("Black binday")]), .personalBlock(["Black binday"]),
-                       "a bin-day reminder takes the day out")
+    private func day(_ events: [StudioEvent], on day: Date,
+                     rules: AvailabilityRules = .default) -> DayAvailability {
+        engine(rules).days(from: day, through: day, events: events)[0]
     }
 
-    func testBirthdayAloneBlocksTheWholeWorkingDay() {
-        XCTAssertEqual(kind([allDay("Deelys bday")]), .personalBlock(["Deelys bday"]))
-    }
-
-    func testWeddingAloneBlocks() {
-        XCTAssertEqual(kind([allDay("Kitty & Ruth Wedding")]), .personalBlock(["Kitty & Ruth Wedding"]))
-    }
-
-    /// All three together: every one of them is named as a blocker, so the
-    /// day gives no clue that only the wedding is a real commitment.
-    func testAllThreeTogetherAreAllTreatedAsBlockers() {
-        let k = kind([allDay("Black binday"), allDay("Deelys bday"), allDay("Kitty & Ruth Wedding")])
-        XCTAssertEqual(k, .personalBlock(["Black binday", "Deelys bday", "Kitty & Ruth Wedding"]))
-    }
-
-    /// The contrast: a timed personal event short enough to leave the day
-    /// usable stays available.
-    func testShortTimedPersonalEventDoesNotBlock() {
-        let e = StudioEvent(title: "Climbing", tier: .personal,
-                            start: d(2026, 9, 25, 19), end: d(2026, 9, 25, 21))
-        XCTAssertEqual(kind([e]), .availableWithNote(["Climbing"]))
-    }
-}
-
-/// The Italy trip as it actually sits in the calendar:
-/// 25 Sep 2026 07:00 to 29 Sep 2026 20:00 BST.
-extension AllDayPersonalTests {
+    /// Italy as it really sits in the calendar: 25 Sep 07:00 to 29 Sep 20:00.
     private var italy: StudioEvent {
         StudioEvent(title: "Italy", tier: .personal,
                     start: d(2026, 9, 25, 7), end: d(2026, 9, 29, 20))
     }
 
+    // MARK: - Reminders no longer take the day
+
+    func testBinDayDoesNotBlock() {
+        XCTAssertFalse(reminder("Black binday", on: fri)
+            .blocksWorkingDay(fri, rules: .default, calendar: cal))
+    }
+
+    func testBirthdayDoesNotBlock() {
+        XCTAssertFalse(reminder("Deelys bday", on: fri)
+            .blocksWorkingDay(fri, rules: .default, calendar: cal))
+    }
+
+    func testBinDayLeavesTheDayAvailableWithANote() {
+        let result = day([reminder("Black binday", on: fri)], on: fri)
+        XCTAssertEqual(result.kind, .availableWithNote(["Black binday"]))
+        XCTAssertEqual(result.gridLabel, "Available (Note: Black binday)")
+        XCTAssertEqual(result.clientLabel, "Available")
+    }
+
+    /// Friday 9 October in the real diary: bin day and nothing else. This was
+    /// reported as Unavailable, losing a working Friday every fortnight.
+    func testFridayWithOnlyRemindersIsAvailable() {
+        let oct9 = d(2026, 10, 9)
+        let result = day([reminder("Black binday", on: oct9)], on: oct9)
+        XCTAssertTrue(result.kind.isAvailable)
+        XCTAssertEqual(result.clientLabel, "Available")
+    }
+
+    // MARK: - Real commitments still take the day
+
     func testItalyBlocksTheFridayItDepartsOn() {
-        // Starting at 07:00 it covers the whole of 09:00-18:00, so Friday goes
-        // regardless of what else is on. The bin day and birthday sharing that
-        // Friday change nothing.
-        let days = AvailabilityEngine(rules: .default, calendar: cal)
-            .days(from: fri, through: d(2026, 9, 29), events: [italy])
-        XCTAssertEqual(days.first?.kind, .personalBlock(["Italy"]))
+        // Departing at 07:00 covers the whole of 09:00-18:00.
+        XCTAssertEqual(day([italy], on: fri).kind, .personalBlock(["Italy"]))
     }
 
-    func testItalyStillBlocksFridayWithTheAllDayRuleRemoved() {
-        // The point of the above: if all-day personal events stopped blocking,
-        // Italy would carry on blocking Friday anyway, through the 4-hour
-        // overlap rule. It's a timed event.
-        XCTAssertFalse(italy.isAllDay)
-        XCTAssertTrue(italy.blocksWorkingDay(fri, rules: .default, calendar: cal))
+    func testItalyBlocksFridayEvenSurroundedByReminders() {
+        // The real Friday 25: the trip plus a bin day and a birthday. Only the
+        // trip is a reason to be unavailable, and it is reason enough.
+        let result = day([reminder("Black binday", on: fri),
+                          reminder("Deelys bday", on: fri),
+                          italy], on: fri)
+        XCTAssertEqual(result.kind, .personalBlock(["Italy"]),
+                       "only the trip should be named as the blocker")
+        XCTAssertEqual(result.note,
+                       "Personal: Italy; Personal: Black binday; Personal: Deelys bday")
     }
 
-    /// Friday 9 October: bin day and nothing else. This is the case that is
-    /// actually wrong, and it recurs every fortnight.
-    func testBinDayAloneStillLosesAFridayWithNoTripInvolved() {
-        let binDay = StudioEvent(title: "Black binday", tier: .personal,
-                                 start: d(2026, 10, 9), end: d(2026, 10, 9), isAllDay: true)
-        let day = AvailabilityEngine(rules: .default, calendar: cal)
-            .days(from: d(2026, 10, 9), through: d(2026, 10, 9), events: [binDay])[0]
-        XCTAssertEqual(day.kind, .personalBlock(["Black binday"]))
-        XCTAssertEqual(day.clientLabel, "Unavailable",
-                       "a client would be told this Friday is booked")
-    }
-}
-
-extension AllDayPersonalTests {
-    /// Friday 25 as it really is: the trip plus two all-day reminders.
-    func testTimedEventsAreListedBeforeAllDayReminders() {
-        let binDay = StudioEvent(title: "Black binday", tier: .personal,
-                                 start: fri, end: fri, isAllDay: true)
-        let bday = StudioEvent(title: "Deelys bday", tier: .personal,
-                               start: fri, end: fri, isAllDay: true)
-        let trip = StudioEvent(title: "Italy", tier: .personal,
-                               start: d(2026, 9, 25, 7), end: d(2026, 9, 29, 20))
-
-        let day = AvailabilityEngine(rules: .default, calendar: cal)
-            .days(from: fri, through: fri, events: [binDay, bday, trip])[0]
-
-        XCTAssertEqual(day.note,
-                       "Personal: Italy; Personal: Black binday; Personal: Deelys bday",
-                       "the trip that blocked the day has to come first")
-        XCTAssertEqual(day.kind, .personalBlock(["Italy", "Black binday", "Deelys bday"]))
+    func testMultiDayAllDayHolidayStillBlocks() {
+        // A week off entered as all-day genuinely takes the days.
+        let holiday = StudioEvent(title: "Holiday", tier: .personal,
+                                  start: fri, end: d(2026, 9, 30), isAllDay: true)
+        XCTAssertEqual(holiday.dayCount(in: cal), 5)
+        XCTAssertEqual(day([holiday], on: fri).kind, .personalBlock(["Holiday"]))
     }
 
-    func testTimedEventsStayInTimeOrderAmongThemselves() {
-        let morning = StudioEvent(title: "Morning thing", tier: .personal,
-                                  start: d(2026, 9, 25, 9), end: d(2026, 9, 25, 10))
-        let evening = StudioEvent(title: "Evening thing", tier: .personal,
-                                  start: d(2026, 9, 25, 19), end: d(2026, 9, 25, 20))
-        let reminder = StudioEvent(title: "Bin day", tier: .personal,
-                                   start: fri, end: fri, isAllDay: true)
+    func testTwoDayAllDayEventIsTheSmallestThatBlocks() {
+        let twoDay = StudioEvent(title: "Long weekend", tier: .personal,
+                                 start: fri, end: d(2026, 9, 27), isAllDay: true)
+        XCTAssertEqual(twoDay.dayCount(in: cal), 2)
+        XCTAssertTrue(twoDay.blocksWorkingDay(fri, rules: .default, calendar: cal))
+    }
 
-        let day = AvailabilityEngine(rules: .default, calendar: cal)
-            .days(from: fri, through: fri, events: [reminder, evening, morning])[0]
-        XCTAssertEqual(day.events.map(\.title), ["Morning thing", "Evening thing", "Bin day"])
+    func testShortTimedPersonalEventDoesNotBlock() {
+        let climbing = StudioEvent(title: "Climbing", tier: .personal,
+                                   start: d(2026, 9, 25, 19), end: d(2026, 9, 25, 21))
+        XCTAssertEqual(day([climbing], on: fri).kind, .availableWithNote(["Climbing"]))
+    }
+
+    // MARK: - The threshold is a setting, not a constant
+
+    func testThresholdOfOneRestoresTheOldBehaviour() {
+        var rules = AvailabilityRules.default
+        rules.allDayBlockMinimumDays = 1
+        XCTAssertEqual(day([reminder("Black binday", on: fri)], on: fri, rules: rules).kind,
+                       .personalBlock(["Black binday"]))
+    }
+
+    func testRaisingTheThresholdLetsLongerEventsThrough() {
+        var rules = AvailabilityRules.default
+        rules.allDayBlockMinimumDays = 4
+        let threeDay = StudioEvent(title: "Short break", tier: .personal,
+                                   start: fri, end: d(2026, 9, 28), isAllDay: true)
+        XCTAssertEqual(threeDay.dayCount(in: cal), 3)
+        XCTAssertFalse(threeDay.blocksWorkingDay(fri, rules: rules, calendar: cal))
     }
 }
