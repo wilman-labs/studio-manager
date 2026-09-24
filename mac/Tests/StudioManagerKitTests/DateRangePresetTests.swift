@@ -44,6 +44,21 @@ final class DateRangePresetTests: XCTestCase {
         XCTAssertEqual(r.end, d(2026, 10, 4))
     }
 
+    func testNextFourWeeksRunsToTheEndOfTheFourthWeek() {
+        let r = DateRangePreset.nextFourWeeks.range(from: wed, calendar: cal)
+        XCTAssertEqual(r.start, wed)
+        // Week of 21 Sep is the first, so the fourth ends Sunday 18 Oct.
+        XCTAssertEqual(r.end, d(2026, 10, 18))
+        XCTAssertEqual(cal.component(.weekday, from: r.end), 1, "should end on a Sunday")
+    }
+
+    func testFourWeeksIsLongerThanTwoWeeks() {
+        let two = DateRangePreset.nextTwoWeeks.range(from: wed, calendar: cal)
+        let four = DateRangePreset.nextFourWeeks.range(from: wed, calendar: cal)
+        XCTAssertEqual(two.start, four.start)
+        XCTAssertEqual(cal.dateComponents([.day], from: two.end, to: four.end).day, 14)
+    }
+
     func testThisMonthStartsTodayAndEndsOnTheLastDay() {
         let r = DateRangePreset.thisMonth.range(from: wed, calendar: cal)
         XCTAssertEqual(r.start, wed)

@@ -48,8 +48,11 @@ public struct AvailabilityView: View {
                 }
                 // A minimum as well as a maximum: in a window that sizes to
                 // fit, a ScrollView with only a maxHeight reports no intrinsic
-                // height and collapses to nothing.
-                .frame(minHeight: 120, maxHeight: 360)
+                // height and collapses to nothing. The maximum is generous
+                // because notes wrap in full now, so rows can run to three
+                // lines and a month's worth needs the room.
+                .frame(minHeight: 120, maxHeight: 460)
+                .scrollIndicators(.visible)
             }
 
             Divider()

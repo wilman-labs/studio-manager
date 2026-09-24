@@ -7,6 +7,7 @@ public enum DateRangePreset: String, CaseIterable, Identifiable, Sendable {
     case thisWeek
     case nextWeek
     case nextTwoWeeks
+    case nextFourWeeks
     case thisMonth
     case nextMonth
 
@@ -17,6 +18,7 @@ public enum DateRangePreset: String, CaseIterable, Identifiable, Sendable {
         case .thisWeek:      return "This week"
         case .nextWeek:      return "Next week"
         case .nextTwoWeeks:  return "Next 2 weeks"
+        case .nextFourWeeks: return "Next 4 weeks"
         case .thisMonth:     return "This month"
         case .nextMonth:     return "Next month"
         }
@@ -40,6 +42,10 @@ public enum DateRangePreset: String, CaseIterable, Identifiable, Sendable {
         case .nextTwoWeeks:
             let monday = Self.startOfWeek(today, calendar: calendar)
             return (max(today, monday), Self.addDays(13, to: monday, calendar: calendar))
+
+        case .nextFourWeeks:
+            let monday = Self.startOfWeek(today, calendar: calendar)
+            return (max(today, monday), Self.addDays(27, to: monday, calendar: calendar))
 
         case .thisMonth:
             let first = Self.startOfMonth(today, calendar: calendar)
