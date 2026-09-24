@@ -72,6 +72,12 @@ extension StudioEvent {
     }
 
     public func blocksWorkingDay(_ day: Date, rules: AvailabilityRules, calendar: Calendar) -> Bool {
+        // Marked Free in Calendar.app: a marker, not an occupation. A VAT
+        // return is a deadline sitting on a day, not a day spent working on
+        // it. Nothing is Free by default, so this only ever fires where it
+        // was chosen deliberately.
+        guard busyState.blocksByDefault else { return false }
+
         if isAllDay {
             // An all-day entry carries no time information at all, so reading
             // it as a full-day commitment treats the least informative entries

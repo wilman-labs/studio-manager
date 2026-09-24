@@ -84,8 +84,13 @@ public struct AvailabilityEngine {
         }
         let events = ordered.map(\.event)
 
+        // Anything marked Free is excluded from deciding the status, whatever
+        // tier it sits on. A tax deadline on the bookings calendar shouldn't
+        // read as a booking. It still shows up in the notes.
+        let committing = ordered.filter { $0.event.busyState.blocksByDefault }
+
         func titles(_ tier: CalendarTier) -> [String] {
-            ordered.filter { $0.event.tier == tier }.map(\.event.title)
+            committing.filter { $0.event.tier == tier }.map(\.event.title)
         }
 
         let kind: DayAvailability.Kind
@@ -93,13 +98,14 @@ public struct AvailabilityEngine {
             kind = .confirmed
         } else if !titles(.firstOption).isEmpty {
             kind = .firstOption
-        } else if case let blocking = ordered.filter({ $0.blocksDay }), !blocking.isEmpty {
+        } else if case let blocking = committing.filter({ $0.blocksDay }), !blocking.isEmpty {
             // Personal blocks outrank a 2nd option: the day is genuinely gone,
             // even though a pencilled job would otherwise read as available.
             kind = .personalBlock(blocking.map(\.event.title))
         } else if !titles(.secondOption).isEmpty {
             kind = .secondOption
-        } else if case let notes = titles(.personal), !notes.isEmpty {
+        } else if case let notes = ordered.filter({ $0.event.tier == .personal }).map(\.event.title),
+                  !notes.isEmpty {
             kind = .availableWithNote(notes)
         } else {
             kind = .available

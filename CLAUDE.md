@@ -124,6 +124,17 @@ every other Friday. Length is what separates a marker (bin day, a birthday, a
 deadline) from a trip or a holiday. Set the threshold to 1 to restore the old
 behaviour.
 
+An event whose Show As is **Free** never decides a status, on any tier. It
+still appears in the notes. This is how a VAT return sitting on the bookings
+calendar stops reading as a booking.
+
+Caveat worth knowing: Calendar.app does not expose a Show As control for
+all-day events, so David cannot set this himself. Whether an event reports
+free or busy is decided by the calendar it lives on, and it varies across his
+accounts: the VAT return reports free while bin day and birthdays report busy.
+So Free is a signal to respect where it appears, not a lever to rely on.
+Putting an event on the right calendar is the part he controls.
+
 Note the Python CLI still has the old all-day rule and so still loses those
 Fridays.
 
