@@ -40,20 +40,10 @@ public enum DateRangePreset: String, CaseIterable, Identifiable, Sendable {
             return (monday, Self.addDays(6, to: monday, calendar: calendar))
 
         case .nextTwoWeeks:
-            let monday = Self.startOfWeek(today, calendar: calendar)
-            return (max(today, monday), Self.addDays(13, to: monday, calendar: calendar))
+            return Self.rollingWeeks(2, from: today, calendar: calendar)
 
         case .nextFourWeeks:
-            // Runs from today, but where it ends depends on how much of this
-            // week is left. On a Monday or Tuesday there are still enough
-            // working days for this week to count as one of the four. From
-            // Wednesday on there aren't, so four whole weeks are added on top
-            // of whatever remains of this one.
-            let monday = Self.startOfWeek(today, calendar: calendar)
-            let weekday = calendar.component(.weekday, from: today)  // Sun = 1
-            let thisWeekCounts = (weekday == 2 || weekday == 3)      // Mon or Tue
-            let weeksAfterThisOne = thisWeekCounts ? 3 : 4
-            return (today, Self.addDays(7 * weeksAfterThisOne + 6, to: monday, calendar: calendar))
+            return Self.rollingWeeks(4, from: today, calendar: calendar)
 
         case .thisMonth:
             let first = Self.startOfMonth(today, calendar: calendar)
@@ -64,6 +54,22 @@ public enum DateRangePreset: String, CaseIterable, Identifiable, Sendable {
                                       to: Self.startOfMonth(today, calendar: calendar)) ?? today
             return (first, Self.endOfMonth(first, calendar: calendar))
         }
+    }
+
+    /// `count` whole weeks from today, always ending on a Sunday.
+    ///
+    /// This week counts as one of them only on a Monday or Tuesday, when
+    /// enough working days are still left in it. From Wednesday on there
+    /// aren't, so the weeks are added on top of whatever remains of this one.
+    /// Shared by the two-week and four-week ranges so they can't drift apart.
+    static func rollingWeeks(_ count: Int, from today: Date,
+                             calendar: Calendar) -> (start: Date, end: Date) {
+        let today = calendar.startOfDay(for: today)
+        let monday = startOfWeek(today, calendar: calendar)
+        let weekday = calendar.component(.weekday, from: today)  // Sun = 1
+        let thisWeekCounts = (weekday == 2 || weekday == 3)      // Mon or Tue
+        let weeksAfterThisOne = thisWeekCounts ? count - 1 : count
+        return (today, addDays(7 * weeksAfterThisOne + 6, to: monday, calendar: calendar))
     }
 
     /// Monday of the week containing `day`.
