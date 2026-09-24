@@ -140,10 +140,13 @@ struct DayRow: View {
                     .font(.callout)
                     .foregroundStyle(day.kind.isAvailable ? .primary : .secondary)
                 if !day.note.isEmpty {
+                    // No line limit. Truncating here hid the event that
+                    // actually blocked the day behind an ellipsis, which led
+                    // to the wrong event being blamed twice.
                     Text(day.note)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)

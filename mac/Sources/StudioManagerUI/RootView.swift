@@ -24,6 +24,17 @@ public struct RootView: View {
             }
         }
         .frame(width: 340)
+        // A MenuBarExtra window draws no background of its own, so without
+        // this the panel is transparent and whatever app is behind shows
+        // through. It also fills the strip left when the window is taller
+        // than its content, which otherwise reads as a gap.
+        .background(
+            Color(nsColor: .windowBackgroundColor)
+                .ignoresSafeArea()
+        )
+        // Sized to its content, so the window doesn't keep height from a
+        // previous, taller panel after switching between screens.
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

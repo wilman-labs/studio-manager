@@ -55,3 +55,41 @@ final class AllDayPersonalTests: XCTestCase {
         XCTAssertEqual(kind([e]), .availableWithNote(["Climbing"]))
     }
 }
+
+/// The Italy trip as it actually sits in the calendar:
+/// 25 Sep 2026 07:00 to 29 Sep 2026 20:00 BST.
+extension AllDayPersonalTests {
+    private var italy: StudioEvent {
+        StudioEvent(title: "Italy", tier: .personal,
+                    start: d(2026, 9, 25, 7), end: d(2026, 9, 29, 20))
+    }
+
+    func testItalyBlocksTheFridayItDepartsOn() {
+        // Starting at 07:00 it covers the whole of 09:00-18:00, so Friday goes
+        // regardless of what else is on. The bin day and birthday sharing that
+        // Friday change nothing.
+        let days = AvailabilityEngine(rules: .default, calendar: cal)
+            .days(from: fri, through: d(2026, 9, 29), events: [italy])
+        XCTAssertEqual(days.first?.kind, .personalBlock(["Italy"]))
+    }
+
+    func testItalyStillBlocksFridayWithTheAllDayRuleRemoved() {
+        // The point of the above: if all-day personal events stopped blocking,
+        // Italy would carry on blocking Friday anyway, through the 4-hour
+        // overlap rule. It's a timed event.
+        XCTAssertFalse(italy.isAllDay)
+        XCTAssertTrue(italy.blocksWorkingDay(fri, rules: .default, calendar: cal))
+    }
+
+    /// Friday 9 October: bin day and nothing else. This is the case that is
+    /// actually wrong, and it recurs every fortnight.
+    func testBinDayAloneStillLosesAFridayWithNoTripInvolved() {
+        let binDay = StudioEvent(title: "Black binday", tier: .personal,
+                                 start: d(2026, 10, 9), end: d(2026, 10, 9), isAllDay: true)
+        let day = AvailabilityEngine(rules: .default, calendar: cal)
+            .days(from: d(2026, 10, 9), through: d(2026, 10, 9), events: [binDay])[0]
+        XCTAssertEqual(day.kind, .personalBlock(["Black binday"]))
+        XCTAssertEqual(day.clientLabel, "Unavailable",
+                       "a client would be told this Friday is booked")
+    }
+}
