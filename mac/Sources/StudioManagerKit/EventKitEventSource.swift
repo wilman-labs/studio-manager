@@ -47,7 +47,8 @@ public final class EventKitEventSource: EventSource {
                 end: end,
                 isAllDay: ek.isAllDay,
                 busyState: Self.busyState(ek.availability),
-                calendarTitle: ek.calendar.title
+                calendarTitle: ek.calendar.title,
+                isRecurring: ek.hasRecurrenceRules
             )
         }
     }

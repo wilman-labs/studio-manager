@@ -16,10 +16,14 @@ public struct StudioEvent: Hashable, Sendable {
     /// Which calendar it came from. Several calendars feed one tier, so the
     /// tier alone doesn't say where an event originated.
     public var calendarTitle: String
+    /// Part of a repeating series. A recurring all-day entry is nearly always
+    /// a marker (bin day, a birthday) rather than something that occupies the
+    /// day. Recorded for the audit; not yet consulted by the rules.
+    public var isRecurring: Bool
 
     public init(title: String, tier: CalendarTier, start: Date, end: Date,
                 isAllDay: Bool = false, busyState: EventBusyState = .unspecified,
-                calendarTitle: String = "") {
+                calendarTitle: String = "", isRecurring: Bool = false) {
         self.title = title
         self.tier = tier
         self.start = start
@@ -27,6 +31,7 @@ public struct StudioEvent: Hashable, Sendable {
         self.isAllDay = isAllDay
         self.busyState = busyState
         self.calendarTitle = calendarTitle
+        self.isRecurring = isRecurring
     }
 }
 

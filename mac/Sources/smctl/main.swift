@@ -243,6 +243,29 @@ case "audit":
         print("  \(state.rawValue.padded(to: 14))\(counts[state]!)")
     }
 
+    // The decision turns on these, so show every signal for each one.
+    if !personalAllDay.isEmpty {
+        print("\n\nPersonal all-day events in detail. These are the ones that")
+        print("block today purely for being all-day:\n")
+        print("  \("DATE".padded(to: 12))\("DAYS".padded(to: 6))\("REPEATS".padded(to: 9))\("CALENDAR".padded(to: 22))TITLE")
+        for e in personalAllDay.sorted(by: { $0.start < $1.start }) {
+            let span = e.daySpan(in: cal)
+            let dayCount = (cal.dateComponents([.day], from: span.first, to: span.last).day ?? 0) + 1
+            print("  \(stamp.string(from: e.start).padded(to: 12))"
+                + "\("\(dayCount)".padded(to: 6))"
+                + "\((e.isRecurring ? "yes" : "no").padded(to: 9))"
+                + "\(e.calendarTitle.padded(to: 22))"
+                + shown(e.title))
+        }
+        let recurring = personalAllDay.filter(\.isRecurring).count
+        let multiDay = personalAllDay.filter {
+            let s = $0.daySpan(in: cal)
+            return s.last > s.first
+        }.count
+        print("\n  repeating: \(recurring) of \(personalAllDay.count)")
+        print("  spanning more than one day: \(multiDay) of \(personalAllDay.count)")
+    }
+
     var byCalendar: [String: Int] = [:]
     for e in personalAllDay { byCalendar[e.calendarTitle, default: 0] += 1 }
     if !byCalendar.isEmpty {
