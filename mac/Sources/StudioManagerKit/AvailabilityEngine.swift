@@ -74,10 +74,13 @@ public struct AvailabilityEngine {
     }
 
     private func resolve(day: Date, entries: [Entry]) -> DayAvailability {
-        // Sorted so the notes read in the order the day actually happens,
-        // rather than in whatever order the calendars were read.
+        // Real events first, reminders after. All-day entries start at
+        // midnight, so sorting purely by time put bin day and birthdays ahead
+        // of the trip that actually took the day out. Within each group, the
+        // order the day happens in.
         let ordered = entries.sorted {
-            ($0.event.start, $0.event.title) < ($1.event.start, $1.event.title)
+            (($0.event.isAllDay ? 1 : 0), $0.event.start, $0.event.title)
+                < (($1.event.isAllDay ? 1 : 0), $1.event.start, $1.event.title)
         }
         let events = ordered.map(\.event)
 

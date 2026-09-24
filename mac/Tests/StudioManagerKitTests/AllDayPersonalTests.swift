@@ -93,3 +93,36 @@ extension AllDayPersonalTests {
                        "a client would be told this Friday is booked")
     }
 }
+
+extension AllDayPersonalTests {
+    /// Friday 25 as it really is: the trip plus two all-day reminders.
+    func testTimedEventsAreListedBeforeAllDayReminders() {
+        let binDay = StudioEvent(title: "Black binday", tier: .personal,
+                                 start: fri, end: fri, isAllDay: true)
+        let bday = StudioEvent(title: "Deelys bday", tier: .personal,
+                               start: fri, end: fri, isAllDay: true)
+        let trip = StudioEvent(title: "Italy", tier: .personal,
+                               start: d(2026, 9, 25, 7), end: d(2026, 9, 29, 20))
+
+        let day = AvailabilityEngine(rules: .default, calendar: cal)
+            .days(from: fri, through: fri, events: [binDay, bday, trip])[0]
+
+        XCTAssertEqual(day.note,
+                       "Personal: Italy; Personal: Black binday; Personal: Deelys bday",
+                       "the trip that blocked the day has to come first")
+        XCTAssertEqual(day.kind, .personalBlock(["Italy", "Black binday", "Deelys bday"]))
+    }
+
+    func testTimedEventsStayInTimeOrderAmongThemselves() {
+        let morning = StudioEvent(title: "Morning thing", tier: .personal,
+                                  start: d(2026, 9, 25, 9), end: d(2026, 9, 25, 10))
+        let evening = StudioEvent(title: "Evening thing", tier: .personal,
+                                  start: d(2026, 9, 25, 19), end: d(2026, 9, 25, 20))
+        let reminder = StudioEvent(title: "Bin day", tier: .personal,
+                                   start: fri, end: fri, isAllDay: true)
+
+        let day = AvailabilityEngine(rules: .default, calendar: cal)
+            .days(from: fri, through: fri, events: [reminder, evening, morning])[0]
+        XCTAssertEqual(day.events.map(\.title), ["Morning thing", "Evening thing", "Bin day"])
+    }
+}
