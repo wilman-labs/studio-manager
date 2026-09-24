@@ -89,3 +89,34 @@ final class FreeEventTests: XCTestCase {
         XCTAssertEqual(day([held]).kind, .available)
     }
 }
+
+/// What happens to the VAT return depending on which calendar it is moved to,
+/// and what a client would be told in each case.
+extension FreeEventTests {
+    private func vat(_ tier: CalendarTier, _ state: EventBusyState) -> StudioEvent {
+        StudioEvent(title: "VAT return", tier: tier,
+                    start: mon, end: mon, isAllDay: true, busyState: state)
+    }
+
+    func testOnSecondOptionWhileFreeTheClientIsToldAvailable() {
+        XCTAssertEqual(day([vat(.secondOption, .free)]).clientLabel, "Available")
+    }
+
+    /// The hazard. If that free flag ever became busy, after an edit or a
+    /// resync, the day would tell a client it is pencilled for another job.
+    func testOnSecondOptionIfItEverReadsBusyTheClientIsToldItIsPencilled() {
+        let result = day([vat(.secondOption, .busy)])
+        XCTAssertEqual(result.clientLabel, "Available (2nd optioned)")
+        XCTAssertEqual(result.kind, .secondOption)
+    }
+
+    /// Personal survives both, because a single-day all-day event is a note
+    /// whatever Show As says.
+    func testOnPersonalTheClientIsToldAvailableEitherWay() {
+        for state in [EventBusyState.free, .busy, .unspecified] {
+            let result = day([vat(.personal, state)])
+            XCTAssertEqual(result.clientLabel, "Available", "broke with \(state.rawValue)")
+            XCTAssertTrue(result.note.contains("VAT return"), "still visible to you")
+        }
+    }
+}
