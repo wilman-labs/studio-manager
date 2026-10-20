@@ -1,0 +1,42 @@
+import Foundation
+
+// MCP server for Studio Manager, speaking JSON-RPC over stdio.
+//
+// Launched by an MCP client such as Claude Desktop; not run by hand. It
+// answers only whether a day is free. See PublicDay for why the diary itself
+// has no route out.
+
+let server = Server()
+JSONRPC.log("started, \(Server.protocolVersion)")
+
+while let line = readLine(strippingNewline: true) {
+    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty { continue }
+
+    guard let data = trimmed.data(using: .utf8),
+          let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let method = message["method"] as? String
+    else {
+        JSONRPC.log("ignored a line that wasn't a JSON-RPC request")
+        continue
+    }
+
+    let params = message["params"] as? [String: Any] ?? [:]
+    let result = await server.handle(method: method, params: params)
+
+    // No id means a notification, which takes no reply at all. Sending one
+    // is a protocol error.
+    guard let id = message["id"] else {
+        if case .failure(let error) = result {
+            JSONRPC.log("notification '\(method)' failed: \(error.message)")
+        }
+        continue
+    }
+
+    switch result {
+    case .success(let payload): JSONRPC.reply(id: id, result: payload)
+    case .failure(let error):   JSONRPC.reply(id: id, error: error)
+    }
+}
+
+JSONRPC.log("stdin closed, exiting")

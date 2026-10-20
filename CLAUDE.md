@@ -163,3 +163,43 @@ the week on Sunday for some locales.
 The shared UserDefaults suite is `com.davidwilman.studio-manager.shared`,
 deliberately not the bundle identifier: `UserDefaults(suiteName:)` rejects a
 suite named after the app's own bundle id.
+
+## MCP server (`mac/Sources/smcp`)
+
+Local stdio MCP server exposing availability to an MCP client such as Claude
+Desktop. Read-only. No network, no port, no auth: it is launched by the client
+and speaks JSON-RPC over stdin/stdout.
+
+`./make_mcp.sh` builds it, puts it at `mac/build/smcp` and prints the config
+snippet. The stable path matters because a client config holds an absolute
+path and `swift package clean` wipes SwiftPM's own output. Ad-hoc signed for
+the same TCC reason as the app.
+
+Tools: `get_availability(start, days, include_weekends)` and
+`find_free_days(count, start, include_weekends)`. Both read-only. Named so a
+future `hold_day` sits beside them rather than replacing one.
+
+### The privacy boundary
+
+**`PublicDay` is the only thing that leaves the machine.** It carries date,
+weekday, client-safe status and a coarse available flag, and holds no
+reference to the events behind a day, so there is no field through which a job
+name or a personal plan could leak. The restriction is structural, not a
+convention: to leak a title you would have to add a property to that type
+first. `PublicAvailabilityTests` builds a deliberately sensitive diary and
+asserts none of its titles survive the projection, including a check that
+`PublicDay` has not grown a field.
+
+Option status *is* disclosed, matching the email wording: a caller sees
+"Available (2nd optioned)" and "Unavailable (1st optioned)". That was a
+deliberate choice, not an oversight. A confirmed job and a personal block both
+read as a plain "Unavailable".
+
+Horizon capped at `PublicAvailability.maximumHorizonDays` (90). Requests for
+past dates are clamped to today, since a stale "Available" reads as a current
+one. The server refuses rather than answering if a tier is unmapped or a
+mapped calendar has gone missing, because an empty tier looks exactly like a
+free day.
+
+Worth remembering: availability leaks shape even without any titles. Five
+consecutive unavailable weekdays reads as "away", not "busy".
