@@ -10,6 +10,8 @@
     <string>com.davidwilman.studio-manager</string>
     <key>CFBundleExecutable</key>
     <string>StudioManagerApp</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

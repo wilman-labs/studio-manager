@@ -26,6 +26,16 @@ swift build -c release --product StudioManagerApp
 swift build -c release --product smcp
 BIN_DIR="$(swift build -c release --product StudioManagerApp --show-bin-path)"
 
+# The icon is geometry rather than artwork, so there is nothing binary in the
+# repo to keep in sync. Regenerated only when the script that draws it changes,
+# because compiling it takes longer than the rest of this build.
+ICON="build/AppIcon.icns"
+if [ ! -f "$ICON" ] || [ tools/make_icon.swift -nt "$ICON" ]; then
+    echo "Drawing the icon..."
+    mkdir -p build
+    swift tools/make_icon.swift "$ICON" >/dev/null
+fi
+
 echo "Assembling $BUNDLE..."
 rm -rf "$BUNDLE"
 # Clear the old loose binary. Leaving it means a config that still points at
@@ -36,6 +46,7 @@ mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
 cp "$BIN_DIR/StudioManagerApp" "$BUNDLE/Contents/MacOS/StudioManagerApp"
 cp "$BIN_DIR/smcp" "$BUNDLE/Contents/MacOS/smcp"
 cp Sources/StudioManagerApp/Info.plist "$BUNDLE/Contents/Info.plist"
+cp "$ICON" "$BUNDLE/Contents/Resources/AppIcon.icns"
 printf 'APPL????' > "$BUNDLE/Contents/PkgInfo"
 
 # Ad-hoc signature. Without a stable one macOS treats each rebuild as a

@@ -155,6 +155,21 @@ Menu bar only, no Dock icon. `MenuBarExtra` with `.menuBarExtraStyle(.window)`.
 The mapping screen shows itself until every tier has a calendar behind it,
 since an unmapped tier reads exactly like a free day.
 
+### The icon
+
+Drawn in code by `tools/make_icon.swift`, not stored as artwork, so there is
+nothing binary in the repo to keep in sync and it regenerates at any size. A
+rounded square with a vertical gradient and a six-blade aperture: a disc with
+a hexagonal opening, with each hexagon edge continued past its vertex to the
+rim. That continuation is what gives an iris its spiral; blades drawn as
+separate wedges read as a star instead, which was the first attempt.
+
+`make_app.sh` regenerates it only when the script changes, since compiling it
+takes longer than the rest of the build, writes `build/icon-preview.png` for a
+look, and keeps `build/StudioManager.iconset` so the individual sizes can be
+checked. Worth checking at 16 and 32: an icon that only works at 512 is easy
+to ship by accident.
+
 **The panel is a fixed size** (`RootView.panelWidth` / `panelHeight`, 340x480).
 A MenuBarExtra window grows to fit its content but will not shrink back, so
 sizing to content left it stuck at the height of the tallest range shown, with
