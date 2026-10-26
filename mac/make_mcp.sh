@@ -22,17 +22,43 @@ codesign --force --sign - "$DEST"
 ABS="$(cd "$(dirname "$DEST")" && pwd)/$(basename "$DEST")"
 echo
 echo "Built: $ABS"
+CFG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
 echo
-echo "Add to ~/Library/Application Support/Claude/claude_desktop_config.json:"
+echo "Add an mcpServers key to:"
+echo "  $CFG"
+echo
+echo "MERGE this in alongside whatever keys are already there. That file"
+echo "usually holds other settings, and replacing it wholesale loses them."
 echo
 cat <<JSON
-{
   "mcpServers": {
     "studio-manager": {
       "command": "$ABS"
     }
   }
-}
 JSON
 echo
+if [ -f "$CFG" ] && command -v python3 >/dev/null; then
+    python3 - "$CFG" "$ABS" <<'PY'
+import json, sys
+try:
+    cfg = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit()
+existing = cfg.get("mcpServers", {})
+current = existing.get("studio-manager", {}).get("command")
+if current == sys.argv[2]:
+    print("Already configured and pointing at this binary.")
+elif current:
+    print("Already configured, but pointing somewhere else:")
+    print("  " + current)
+else:
+    keys = [k for k in cfg if k != "mcpServers"]
+    if keys:
+        print("Not configured yet. Keep these keys when you edit: " + ", ".join(sorted(keys)))
+    else:
+        print("Not configured yet.")
+PY
+    echo
+fi
 echo "Then restart Claude Desktop."
