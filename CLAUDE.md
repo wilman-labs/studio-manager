@@ -170,10 +170,20 @@ Local stdio MCP server exposing availability to an MCP client such as Claude
 Desktop. Read-only. No network, no port, no auth: it is launched by the client
 and speaks JSON-RPC over stdin/stdout.
 
-`./make_mcp.sh` builds it, puts it at `mac/build/smcp` and prints the config
-snippet. The stable path matters because a client config holds an absolute
-path and `swift package clean` wipes SwiftPM's own output. Ad-hoc signed for
-the same TCC reason as the app.
+**It ships inside the app**, as a helper at
+`Studio Manager.app/Contents/MacOS/smcp`. One artifact to install, one path to
+point a client at. `./make_app.sh` builds both and prints the config snippet;
+`./make_app.sh install` copies to `/Applications`, which is where the MCP path
+should point, since a path into the repo's build directory is one
+`git clean` or repo move away from breaking.
+
+The helper keeps its own bundle identifier and its own embedded Info.plist, so
+it prompts for calendar access as "smcp" with its own usage string rather than
+inheriting the app's. Signed ad-hoc before the bundle is sealed around it.
+
+`make_mcp.sh` now just defers to `make_app.sh`. Each build clears any old
+loose `build/smcp`: leaving one means a config still pointing at it keeps
+working while quietly going stale, and a loud failure is better.
 
 Tools: `get_availability(start, days, include_weekends)` and
 `find_free_days(count, start, include_weekends)`. Both read-only. Named so a
@@ -221,11 +231,11 @@ Note `swift build --show-bin-path` only prints a path, it does not build. The
 harness builds explicitly first, having initially been caught testing a stale
 binary and passing against code that leaked.
 
-`./make_mcp.sh` runs the harness against the binary it has just deployed and
-refuses to print the config snippet if anything fails. Pass a path to
-`test_mcp.py` to check a specific binary; with no argument it builds a fresh
-debug one.
+`./make_app.sh` runs the harness against the helper it has just bundled and
+refuses to ship if anything fails. Pass a path to `test_mcp.py` to check a
+specific binary; with no argument it builds a fresh debug one.
 
-Worth watching for: `mac/build/smcp` goes stale whenever the sources change,
-and nothing looks wrong when it does. The client keeps launching the old
-server. Rerun `make_mcp.sh` after any change to `smcp` or the Kit.
+Still worth watching for: the installed copy in `/Applications` goes stale
+whenever the sources change, and nothing looks wrong when it does. Rerun
+`./make_app.sh install` after any change to `smcp` or the Kit, and restart
+Claude Desktop.
