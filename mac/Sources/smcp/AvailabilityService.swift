@@ -59,6 +59,38 @@ struct AvailabilityService {
         return result
     }
 
+    /// A synthetic diary, used only when SMCP_FAKE_DIARY=1.
+    ///
+    /// Exists so the whole path (JSON-RPC in, PublicDay out) can be exercised
+    /// without reading a real calendar. The titles are deliberately the sort
+    /// of thing that must never escape, so a test can assert the wire output
+    /// contains none of them. Announced loudly on stderr: an answer from this
+    /// must never be mistaken for a real one.
+    static let fakeDiaryTitles = ["Vogue editorial", "Burberry hold",
+                                  "Tescos GSP", "Kitty & Ruth Wedding", "Deelys bday"]
+
+    private var fakeDiary: [StudioEvent]? {
+        guard ProcessInfo.processInfo.environment["SMCP_FAKE_DIARY"] == "1" else { return nil }
+
+        let today = calendar.startOfDay(for: Date())
+        func at(_ offset: Int, _ hour: Int) -> Date {
+            let day = calendar.date(byAdding: .day, value: offset, to: today)!
+            return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
+        }
+        func allDay(_ offset: Int) -> Date {
+            calendar.startOfDay(for: calendar.date(byAdding: .day, value: offset, to: today)!)
+        }
+
+        return [
+            StudioEvent(title: "Vogue editorial", tier: .confirmed, start: at(0, 9), end: at(0, 18)),
+            StudioEvent(title: "Burberry hold", tier: .firstOption, start: at(1, 9), end: at(1, 18)),
+            StudioEvent(title: "Tescos GSP", tier: .secondOption, start: at(2, 9), end: at(2, 18)),
+            StudioEvent(title: "Kitty & Ruth Wedding", tier: .personal, start: at(3, 7), end: at(4, 20)),
+            StudioEvent(title: "Deelys bday", tier: .personal,
+                        start: allDay(5), end: allDay(5), isAllDay: true),
+        ]
+    }
+
     func days(fromISO startISO: String?, days requested: Int, includeWeekends: Bool) throws -> [PublicDay] {
         let start: Date
         if let startISO {
@@ -78,13 +110,18 @@ struct AvailabilityService {
         var rules = AvailabilityRules.default
         rules.includeWeekends = includeWeekends
 
-        let source = EventKitEventSource(store: store, resolved: try resolved())
-        // A day either side, so an event starting the evening before or
-        // running past the end is still counted against the days returned.
-        let events = try source.events(
-            from: calendar.date(byAdding: .day, value: -1, to: start) ?? start,
-            to: calendar.date(byAdding: .day, value: 2, to: end) ?? end
-        )
+        let events: [StudioEvent]
+        if let fakeDiary {
+            events = fakeDiary
+        } else {
+            let source = EventKitEventSource(store: store, resolved: try resolved())
+            // A day either side, so an event starting the evening before or
+            // running past the end is still counted against the days returned.
+            events = try source.events(
+                from: calendar.date(byAdding: .day, value: -1, to: start) ?? start,
+                to: calendar.date(byAdding: .day, value: 2, to: end) ?? end
+            )
+        }
         return AvailabilityEngine(rules: rules, calendar: calendar)
             .days(from: start, through: end, events: events)
             .map { $0.publicProjection(calendar: calendar) }

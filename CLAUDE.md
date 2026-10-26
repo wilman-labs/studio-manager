@@ -203,3 +203,20 @@ free day.
 
 Worth remembering: availability leaks shape even without any titles. Five
 consecutive unavailable weekdays reads as "away", not "busy".
+
+### Testing it
+
+`SMCP_FAKE_DIARY=1` makes the server answer from a synthetic diary of
+deliberately sensitive titles instead of EventKit, so the whole path can be
+exercised without touching a real calendar. It announces itself on stderr; an
+answer from it must never be mistaken for a real one.
+
+`./test_mcp.py` drives the real binary over stdio and checks the handshake,
+both tools, the error paths and, above all, that none of those titles appear
+anywhere in what the server writes. It was verified by injecting a real leak
+(projecting `gridLabel` instead of `clientLabel`) and confirming it fails:
+a privacy test that has never failed proves nothing.
+
+Note `swift build --show-bin-path` only prints a path, it does not build. The
+harness builds explicitly first, having initially been caught testing a stale
+binary and passing against code that leaked.

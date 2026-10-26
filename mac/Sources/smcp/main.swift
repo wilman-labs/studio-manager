@@ -8,6 +8,9 @@ import Foundation
 
 let server = Server()
 JSONRPC.log("started, \(Server.protocolVersion)")
+if ProcessInfo.processInfo.environment["SMCP_FAKE_DIARY"] == "1" {
+    JSONRPC.log("*** SMCP_FAKE_DIARY=1: answers are synthetic, not from any real calendar ***")
+}
 
 while let line = readLine(strippingNewline: true) {
     let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
