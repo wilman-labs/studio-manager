@@ -10,16 +10,25 @@ import json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Build first, explicitly. `--show-bin-path` only prints a path, it does not
-# build, so asking for the path alone silently tests whatever binary was left
-# lying around from last time.
-build = subprocess.run(["swift", "build", "--product", "smcp"],
-                       cwd=HERE, capture_output=True, text=True)
-if build.returncode != 0:
-    print(build.stderr or build.stdout)
-    sys.exit("build failed")
-BIN = subprocess.run(["swift", "build", "--product", "smcp", "--show-bin-path"],
-                     cwd=HERE, capture_output=True, text=True).stdout.strip() + "/smcp"
+if len(sys.argv) > 1:
+    # Test a specific binary, so make_mcp.sh can check the one it just
+    # deployed rather than a debug build that happens to be nearby.
+    BIN = os.path.abspath(sys.argv[1])
+    if not os.path.exists(BIN):
+        sys.exit(f"no binary at {BIN}")
+else:
+    # Build first, explicitly. `--show-bin-path` only prints a path, it does
+    # not build, so asking for the path alone silently tests whatever binary
+    # was left lying around from last time.
+    build = subprocess.run(["swift", "build", "--product", "smcp"],
+                           cwd=HERE, capture_output=True, text=True)
+    if build.returncode != 0:
+        print(build.stderr or build.stdout)
+        sys.exit("build failed")
+    BIN = subprocess.run(["swift", "build", "--product", "smcp", "--show-bin-path"],
+                         cwd=HERE, capture_output=True, text=True).stdout.strip() + "/smcp"
+
+print(f"testing {BIN}\n")
 
 SECRETS = ["Vogue", "Burberry", "Tescos", "GSP", "Kitty", "Ruth",
            "Wedding", "Deely", "editorial", "bday"]

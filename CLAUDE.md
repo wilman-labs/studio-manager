@@ -220,3 +220,12 @@ a privacy test that has never failed proves nothing.
 Note `swift build --show-bin-path` only prints a path, it does not build. The
 harness builds explicitly first, having initially been caught testing a stale
 binary and passing against code that leaked.
+
+`./make_mcp.sh` runs the harness against the binary it has just deployed and
+refuses to print the config snippet if anything fails. Pass a path to
+`test_mcp.py` to check a specific binary; with no argument it builds a fresh
+debug one.
+
+Worth watching for: `mac/build/smcp` goes stale whenever the sources change,
+and nothing looks wrong when it does. The client keeps launching the old
+server. Rerun `make_mcp.sh` after any change to `smcp` or the Kit.

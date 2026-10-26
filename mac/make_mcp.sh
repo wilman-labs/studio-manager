@@ -20,6 +20,20 @@ cp "$(swift build -c release --product smcp --show-bin-path)/smcp" "$DEST"
 codesign --force --sign - "$DEST"
 
 ABS="$(cd "$(dirname "$DEST")" && pwd)/$(basename "$DEST")"
+
+# Verify the binary actually being deployed, not a debug build sitting nearby.
+# A stale copy here is invisible otherwise: the client would keep launching an
+# old server and nothing would look wrong.
+echo
+echo "Verifying..."
+if ! ./test_mcp.py "$DEST" >/tmp/smcp-verify.log 2>&1; then
+    echo
+    tail -25 /tmp/smcp-verify.log
+    echo
+    echo "Refusing to recommend a binary that fails its own checks."
+    exit 1
+fi
+echo "  $(grep -c '^ok' /tmp/smcp-verify.log) checks passed, including no diary title in any output."
 echo
 echo "Built: $ABS"
 CFG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
