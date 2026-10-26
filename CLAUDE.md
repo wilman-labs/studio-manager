@@ -155,6 +155,14 @@ Menu bar only, no Dock icon. `MenuBarExtra` with `.menuBarExtraStyle(.window)`.
 The mapping screen shows itself until every tier has a calendar behind it,
 since an unmapped tier reads exactly like a free day.
 
+**The panel is a fixed size** (`RootView.panelWidth` / `panelHeight`, 340x480).
+A MenuBarExtra window grows to fit its content but will not shrink back, so
+sizing to content left it stuck at the height of the tallest range shown, with
+a dead region under the footer. A constant size has nothing to shrink, and the
+panel stops jumping as the range changes. Lists fill the space between header
+and footer and scroll inside it, which also means a ScrollView now gets a
+definite height and no longer collapses.
+
 Range presets live in `DateRangePreset` in the Kit rather than in the UI, so
 they're tested. Weeks start Monday, computed from the weekday number rather
 than `Calendar.firstWeekday`, which follows the Mac's region and would start
@@ -226,6 +234,11 @@ both tools, the error paths and, above all, that none of those titles appear
 anywhere in what the server writes. It was verified by injecting a real leak
 (projecting `gridLabel` instead of `clientLabel`) and confirming it fails:
 a privacy test that has never failed proves nothing.
+
+The same habit removed a check from `layoutcheck`. It asserted the panel was
+always 340x480, but `RootView`'s fixed frame clamps whatever `fittingSize`
+reports, so it came back 340x480 even with a child demanding 900. It could not
+fail, so it went. Panel sizing needs eyes on the real menu bar.
 
 Note `swift build --show-bin-path` only prints a path, it does not build. The
 harness builds explicitly first, having initially been caught testing a stale

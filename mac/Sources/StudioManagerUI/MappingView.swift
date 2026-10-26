@@ -35,16 +35,21 @@ public struct MappingView: View {
                 Divider()
             }
 
-            // A plain stack, not a ScrollView. Inside a MenuBarExtra window,
-            // which sizes itself to its content, a ScrollView reports no
-            // intrinsic height and collapses to nothing. There are only ever
-            // four tiers, so there is nothing to scroll anyway.
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(CalendarTier.allCases, id: \.self) { tier in
-                    TierSection(tier: tier)
+            // Scrollable again. It collapsed to nothing when the panel sized
+            // itself to its content, because a ScrollView offered an
+            // indefinite height reports none of its own. The panel is a fixed
+            // size now, so it gets a definite height and behaves. Worth
+            // having: with enough calendars the tier sections do overflow.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(CalendarTier.allCases, id: \.self) { tier in
+                        TierSection(tier: tier)
+                    }
                 }
+                .padding(12)
             }
-            .padding(12)
+            .frame(maxHeight: .infinity)
+            .scrollIndicators(.visible)
 
             Divider()
 

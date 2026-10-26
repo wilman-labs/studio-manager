@@ -16,6 +16,13 @@ import StudioManagerUI
 // So this catches a panel that fails to render, throws in `body`, or collapses
 // under a normal hosting view. It cannot clear a layout for the menu bar.
 // Only opening the app does that.
+//
+// Nor can it check the panel is one fixed size. That was tried: RootView pins
+// width and height, so the outer frame clamps whatever fittingSize reports and
+// the assertion came back 340x480 even with a child demanding 900. A check
+// that passes on broken input is worse than none, so it was removed. The
+// numbers below measure the inner screens, without that frame, so they do
+// move when content changes.
 
 let panelWidth: CGFloat = 340
 

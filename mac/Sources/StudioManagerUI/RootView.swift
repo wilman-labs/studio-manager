@@ -2,6 +2,10 @@ import SwiftUI
 import StudioManagerKit
 
 public struct RootView: View {
+    /// One size for every screen. Tune here rather than per view.
+    public static let panelWidth: CGFloat = 340
+    public static let panelHeight: CGFloat = 480
+
     @EnvironmentObject private var model: AppModel
 
     public init() {}
@@ -23,14 +27,12 @@ public struct RootView: View {
                 }
             }
         }
-        .frame(width: 340)
-        .fixedSize(horizontal: false, vertical: true)
-        // The window keeps the height of the tallest panel it has shown, so a
-        // shorter one leaves space around it. Expanding to fill and painting
-        // the background across the whole thing stops that space showing as
-        // white, or as whatever app is behind: a MenuBarExtra window draws no
-        // background of its own.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // A fixed panel, because a MenuBarExtra window grows to fit its
+        // content but will not shrink back. Sizing to content left the window
+        // stuck at the height of the tallest range shown, with a dead region
+        // under the footer. A constant size has nothing to shrink, and the
+        // panel stops jumping about as the range changes.
+        .frame(width: Self.panelWidth, height: Self.panelHeight)
         .background(
             Color(nsColor: .windowBackgroundColor)
                 .ignoresSafeArea()

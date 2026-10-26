@@ -36,7 +36,7 @@ public struct AvailabilityView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(24)
             } else {
                 ScrollView {
@@ -46,12 +46,11 @@ public struct AvailabilityView: View {
                         }
                     }
                 }
-                // A minimum as well as a maximum: in a window that sizes to
-                // fit, a ScrollView with only a maxHeight reports no intrinsic
-                // height and collapses to nothing. The maximum is generous
-                // because notes wrap in full now, so rows can run to three
-                // lines and a month's worth needs the room.
-                .frame(minHeight: 120, maxHeight: 460)
+                // Fills whatever is left between header and footer. Safe to
+                // be open-ended now the panel itself is a fixed size: the
+                // ScrollView is offered a definite height, which is what it
+                // needs in order not to collapse.
+                .frame(maxHeight: .infinity)
                 .scrollIndicators(.visible)
             }
 
