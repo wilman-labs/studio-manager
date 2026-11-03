@@ -58,6 +58,20 @@ public struct DayAvailability: Equatable, Sendable {
         }
     }
 
+    /// Traffic light for the client-facing list, pairing with `clientLabel`.
+    ///
+    /// A confirmed job and a personal block share red deliberately: both read
+    /// "Unavailable", and the colour must not hint which it was. Anything a
+    /// client could still book is green or yellow.
+    public var clientMarker: String {
+        switch kind {
+        case .available, .availableWithNote: return "\u{1F7E2}"  // green
+        case .secondOption:                  return "\u{1F7E1}"  // yellow
+        case .firstOption:                   return "\u{1F7E0}"  // orange
+        case .confirmed, .personalBlock:     return "\u{1F534}"  // red
+        }
+    }
+
     /// What's actually on, for your eyes only.
     public var note: String {
         events.map { "\(Self.kindWord($0.tier)): \($0.title)" }.joined(separator: "; ")

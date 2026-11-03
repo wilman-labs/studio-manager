@@ -8,6 +8,9 @@ import Foundation
 public enum EmailBlock {
     public static let notesHeading = "Notes (your reference only):"
 
+    /// Every marker the client list can carry, for stripping in tests.
+    public static let markers = ["\u{1F7E2}", "\u{1F7E1}", "\u{1F7E0}", "\u{1F534}"]
+
     /// `nil` when there are no days, so callers don't paste an empty block.
     public static func build(days: [DayAvailability], calendar: Calendar = .current) -> String? {
         guard !days.isEmpty else { return nil }
@@ -29,7 +32,9 @@ public enum EmailBlock {
                 .joined(separator: "\n\n")
         }
 
-        var block = render(days) { "\(formatter.string(from: $0.date)): \($0.clientLabel)" }
+        var block = render(days) {
+            "\($0.clientMarker) \(formatter.string(from: $0.date)): \($0.clientLabel)"
+        }
 
         let withNotes = days.filter { !$0.note.isEmpty }
         if !withNotes.isEmpty {

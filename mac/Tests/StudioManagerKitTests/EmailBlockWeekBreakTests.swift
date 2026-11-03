@@ -17,6 +17,12 @@ final class EmailBlockWeekBreakTests: XCTestCase {
         cal.date(from: DateComponents(year: y, month: m, day: day, hour: h))!
     }
 
+    /// Week grouping is about structure, so the traffic lights are stripped
+    /// before comparing. Their own behaviour is covered further down.
+    private func unmarked(_ text: String) -> String {
+        EmailBlock.markers.reduce(text) { $0.replacingOccurrences(of: $1 + " ", with: "") }
+    }
+
     private func days(from: Date, to: Date, events: [StudioEvent] = [],
                       weekends: Bool = false) -> [DayAvailability] {
         var rules = AvailabilityRules.default
@@ -30,7 +36,7 @@ final class EmailBlockWeekBreakTests: XCTestCase {
             EmailBlock.clientOnly(days: days(from: d(2026, 11, 2), to: d(2026, 11, 27)),
                                   calendar: cal))
 
-        let groups = block.components(separatedBy: "\n\n")
+        let groups = unmarked(block).components(separatedBy: "\n\n")
         XCTAssertEqual(groups.count, 4, "one group per week")
         for group in groups {
             XCTAssertEqual(group.components(separatedBy: "\n").count, 5, "Mon to Fri")
@@ -54,7 +60,7 @@ final class EmailBlockWeekBreakTests: XCTestCase {
         let block = try XCTUnwrap(
             EmailBlock.clientOnly(days: days(from: d(2026, 11, 4), to: d(2026, 11, 10)),
                                   calendar: cal))
-        let groups = block.components(separatedBy: "\n\n")
+        let groups = unmarked(block).components(separatedBy: "\n\n")
         XCTAssertEqual(groups.count, 2)
         XCTAssertEqual(groups[0].components(separatedBy: "\n").count, 3, "Wed, Thu, Fri")
         XCTAssertTrue(groups[1].hasPrefix("Mon 9 Nov:"))
@@ -65,7 +71,7 @@ final class EmailBlockWeekBreakTests: XCTestCase {
         let block = try XCTUnwrap(
             EmailBlock.clientOnly(days: days(from: d(2026, 11, 2), to: d(2026, 11, 9), weekends: true),
                                   calendar: cal))
-        let groups = block.components(separatedBy: "\n\n")
+        let groups = unmarked(block).components(separatedBy: "\n\n")
         XCTAssertEqual(groups.count, 2)
         XCTAssertTrue(groups[0].hasSuffix("Sun 8 Nov: Available"),
                       "Sunday should close the first week, not open the second")
@@ -98,5 +104,71 @@ final class EmailBlockWeekBreakTests: XCTestCase {
         XCTAssertFalse(client.contains(EmailBlock.notesHeading))
         XCTAssertFalse(client.contains("Vogue"), "a job name must not reach the client")
         XCTAssertEqual(client.components(separatedBy: "\n\n").count, 2, "two weeks")
+    }
+}
+
+/// The traffic lights on the client list.
+extension EmailBlockWeekBreakTests {
+    private func mixedWeek() -> [DayAvailability] {
+        let events = [
+            StudioEvent(title: "Vogue editorial", tier: .confirmed,
+                        start: d(2026, 11, 2, 9), end: d(2026, 11, 2, 18)),
+            StudioEvent(title: "Agency hold", tier: .firstOption,
+                        start: d(2026, 11, 3, 9), end: d(2026, 11, 3, 18)),
+            StudioEvent(title: "Catalogue pencil", tier: .secondOption,
+                        start: d(2026, 11, 4, 9), end: d(2026, 11, 4, 18)),
+            // Blocks Thursday, and must be indistinguishable from a booking.
+            StudioEvent(title: "Italy", tier: .personal,
+                        start: d(2026, 11, 5, 7), end: d(2026, 11, 5, 20)),
+        ]
+        return days(from: d(2026, 11, 2), to: d(2026, 11, 6), events: events)
+    }
+
+    func testEachStatusGetsItsLight() throws {
+        let block = try XCTUnwrap(EmailBlock.clientOnly(days: mixedWeek(), calendar: cal))
+        let lines = block.components(separatedBy: "\n")
+
+        XCTAssertEqual(lines[0], "\u{1F534} Mon 2 Nov: Unavailable")
+        XCTAssertEqual(lines[1], "\u{1F7E0} Tue 3 Nov: Unavailable (1st optioned)")
+        XCTAssertEqual(lines[2], "\u{1F7E1} Wed 4 Nov: Available (2nd optioned)")
+        XCTAssertEqual(lines[3], "\u{1F534} Thu 5 Nov: Unavailable")
+        XCTAssertEqual(lines[4], "\u{1F7E2} Fri 6 Nov: Available")
+    }
+
+    /// Red covers a booking and a personal block alike. The colour must not
+    /// say which, any more than the label does.
+    func testAPersonalBlockLooksExactlyLikeABooking() throws {
+        let block = try XCTUnwrap(EmailBlock.clientOnly(days: mixedWeek(), calendar: cal))
+        let lines = block.components(separatedBy: "\n")
+        let booking = try XCTUnwrap(lines.first { $0.contains("Mon 2 Nov") })
+        let personal = try XCTUnwrap(lines.first { $0.contains("Thu 5 Nov") })
+
+        XCTAssertEqual(booking.dropFirst(booking.count - "Unavailable".count),
+                       personal.dropFirst(personal.count - "Unavailable".count))
+        XCTAssertEqual(String(booking.prefix(1)), String(personal.prefix(1)),
+                       "same light, or the colour gives away which it was")
+    }
+
+    func testEveryClientLineCarriesALight() throws {
+        let block = try XCTUnwrap(EmailBlock.clientOnly(days: mixedWeek(), calendar: cal))
+        for line in block.components(separatedBy: "\n") where !line.isEmpty {
+            XCTAssertTrue(EmailBlock.markers.contains { line.hasPrefix($0) }, "unmarked: \(line)")
+        }
+    }
+
+    func testTheNotesSectionIsNotMarked() throws {
+        let block = try XCTUnwrap(EmailBlock.build(days: mixedWeek(), calendar: cal))
+        let notes = try XCTUnwrap(block.components(separatedBy: EmailBlock.notesHeading + "\n").last)
+        for marker in EmailBlock.markers {
+            XCTAssertFalse(notes.contains(marker),
+                           "the notes are for David, not a client scanning for free days")
+        }
+    }
+
+    func testTheMarkersDoNotDisturbTheNotesSplit() throws {
+        let client = try XCTUnwrap(EmailBlock.clientOnly(days: mixedWeek(), calendar: cal))
+        XCTAssertFalse(client.contains(EmailBlock.notesHeading))
+        XCTAssertFalse(client.contains("Vogue"), "a job name must not reach the client")
+        XCTAssertFalse(client.contains("Italy"), "nor a personal plan")
     }
 }

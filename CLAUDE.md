@@ -63,7 +63,14 @@ Python parses the query and only sends the relevant grid rows to the LLM:
 2. "Copy for email" block built in Python (not by the LLM): `Mon 28 Sep: Available` lines with no notes, then "Notes (your reference only)" listing what's on each day. For a named date the email block covers just that Mon-Sun week.
 
 Note the Swift version separates weeks with a blank line in both halves of the
-block; the Python one does not.
+block, and prefixes each client line with a traffic light (green available,
+yellow 2nd optioned, orange 1st optioned, red unavailable). The Python one
+does neither.
+
+`DayAvailability.clientMarker` pairs with `clientLabel`. A confirmed job and a
+personal block share red deliberately: both read "Unavailable", and the colour
+must not hint which it was. The notes section carries no markers, since it is
+for David rather than a client scanning for free days.
 
 ## History / open threads
 

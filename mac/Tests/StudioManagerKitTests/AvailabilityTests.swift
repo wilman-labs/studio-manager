@@ -248,7 +248,8 @@ final class AvailabilityTests: XCTestCase {
         let block = try XCTUnwrap(EmailBlock.build(days: days, calendar: cal))
         let clientPart = try XCTUnwrap(block.components(separatedBy: "\n\n").first)
 
-        XCTAssertEqual(clientPart, "Thu 24 Sep: Unavailable\nFri 25 Sep: Available")
+        XCTAssertEqual(clientPart,
+                       "\u{1F534} Thu 24 Sep: Unavailable\n\u{1F7E2} Fri 25 Sep: Available")
         XCTAssertFalse(clientPart.contains("Vogue shoot"), "job name must not reach the client")
         XCTAssertTrue(block.contains("Notes (your reference only):"))
         XCTAssertTrue(block.contains("Thu 24 Sep: Confirmed: Vogue shoot"))
@@ -259,14 +260,14 @@ final class AvailabilityTests: XCTestCase {
             event("Holiday", .personal, thu, d(2026, 9, 28), allDay: true)
         ])
         let client = try XCTUnwrap(EmailBlock.clientOnly(days: days, calendar: cal))
-        XCTAssertEqual(client, "Thu 24 Sep: Unavailable")
+        XCTAssertEqual(client, "\u{1F534} Thu 24 Sep: Unavailable")
         XCTAssertFalse(client.contains("Holiday"))
     }
 
     func testEmailBlockWithNoNotesHasNoNotesSection() throws {
         let days = engine().days(from: thu, through: thu, events: [])
         let block = try XCTUnwrap(EmailBlock.build(days: days, calendar: cal))
-        XCTAssertEqual(block, "Thu 24 Sep: Available")
+        XCTAssertEqual(block, "\u{1F7E2} Thu 24 Sep: Available")
     }
 
     func testEmailBlockIsNilForNoDays() {
@@ -276,7 +277,7 @@ final class AvailabilityTests: XCTestCase {
     func testDayNumberHasNoLeadingZero() throws {
         let days = engine().days(from: d(2026, 10, 1), through: d(2026, 10, 1), events: [])
         let block = try XCTUnwrap(EmailBlock.build(days: days, calendar: cal))
-        XCTAssertEqual(block, "Thu 1 Oct: Available")
+        XCTAssertEqual(block, "\u{1F7E2} Thu 1 Oct: Available")
     }
 
     // MARK: - Lookahead
