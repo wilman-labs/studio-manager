@@ -28,13 +28,13 @@ public enum CalendarTier: String, CaseIterable, Codable, Sendable {
     public var explanation: String {
         switch self {
         case .confirmed:
-            return "Booked jobs. Shows as \"Unavailable\", with no sign it's a booking."
+            return "Booked jobs. Shows to a client as \"Unavailable\"."
         case .firstOption:
-            return "Held for a client. Shows as \"Unavailable (1st optioned)\", never a name."
+            return "Held for a client. Shows to a client as \"Unavailable (1st optioned)\"."
         case .secondOption:
-            return "Pencilled. Shows as \"Available (2nd optioned)\", never a name."
+            return "Pencilled. Shows to a client as \"Available (2nd optioned)\"."
         case .personal:
-            return "Your own diary. Only takes a day out if it spans days or fills most of one. Never shows a name."
+            return "Your own diary. Only takes a day out if it spans days or fills most of one."
         }
     }
 

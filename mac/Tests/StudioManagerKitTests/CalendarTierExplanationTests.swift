@@ -44,14 +44,6 @@ final class CalendarTierExplanationTests: XCTestCase {
         }
     }
 
-    func testEveryTierSaysNamesAreNotShared() {
-        for tier in CalendarTier.allCases {
-            let text = tier.explanation.lowercased()
-            XCTAssertTrue(text.contains("name") || text.contains("no sign it's a booking"),
-                          "\(tier.displayName) doesn't say what is withheld: \(tier.explanation)")
-        }
-    }
-
     /// The claim each one makes: a private title never reaches the client.
     func testThePrivateTitleNeverReachesTheClientLabel() {
         for tier in CalendarTier.allCases {
