@@ -62,6 +62,9 @@ Python parses the query and only sends the relevant grid rows to the LLM:
 1. LLM response, then a timing line `⏱ Xs (model)` covering only the LLM call.
 2. "Copy for email" block built in Python (not by the LLM): `Mon 28 Sep: Available` lines with no notes, then "Notes (your reference only)" listing what's on each day. For a named date the email block covers just that Mon-Sun week.
 
+Note the Swift version separates weeks with a blank line in both halves of the
+block; the Python one does not.
+
 ## History / open threads
 
 - Model speed: qwen3.8-27b (dense, thinking on) is ~18 tok/s on M1 Max 64GB and can think for a very long time. Options discussed: gpt-oss-20b with reasoning effort set low/medium, or Qwen3-30B-A3B-Instruct-2507 (no thinking). Also suggested lowering LM Studio context length to ~8-16k.

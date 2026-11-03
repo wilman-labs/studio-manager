@@ -20,15 +20,45 @@ public enum EmailBlock {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "EEE d MMM"
 
-        let lines = days.map { "\(formatter.string(from: $0.date)): \($0.clientLabel)" }
-        let notes = days.filter { !$0.note.isEmpty }
-            .map { "\(formatter.string(from: $0.date)): \($0.note)" }
+        // A blank line between weeks. A month of dates in one unbroken run is
+        // hard to read in an email, and the breaks line up with how a client
+        // thinks about dates anyway.
+        func render(_ group: [DayAvailability], _ line: (DayAvailability) -> String) -> String {
+            byWeek(group, calendar: calendar)
+                .map { week in week.map(line).joined(separator: "\n") }
+                .joined(separator: "\n\n")
+        }
 
-        var block = lines.joined(separator: "\n")
-        if !notes.isEmpty {
-            block += "\n\n\(notesHeading)\n" + notes.joined(separator: "\n")
+        var block = render(days) { "\(formatter.string(from: $0.date)): \($0.clientLabel)" }
+
+        let withNotes = days.filter { !$0.note.isEmpty }
+        if !withNotes.isEmpty {
+            block += "\n\n\(notesHeading)\n"
+                + render(withNotes) { "\(formatter.string(from: $0.date)): \($0.note)" }
         }
         return block
+    }
+
+    /// Groups consecutive days into Monday-start weeks.
+    ///
+    /// Monday comes from `DateRangePreset.startOfWeek`, which works it out
+    /// from the weekday number rather than `Calendar.firstWeekday`. Using the
+    /// locale's idea of a week start would put a Sunday at the top of its own
+    /// group under some region settings.
+    static func byWeek(_ days: [DayAvailability], calendar: Calendar) -> [[DayAvailability]] {
+        var weeks: [[DayAvailability]] = []
+        var currentMonday: Date?
+
+        for day in days {
+            let monday = DateRangePreset.startOfWeek(day.date, calendar: calendar)
+            if monday == currentMonday, !weeks.isEmpty {
+                weeks[weeks.count - 1].append(day)
+            } else {
+                weeks.append([day])
+                currentMonday = monday
+            }
+        }
+        return weeks
     }
 
     /// Just the part that goes to the client, with the notes left off.
