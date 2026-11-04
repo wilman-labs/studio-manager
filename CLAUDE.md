@@ -1,88 +1,62 @@
 # Studio Manager
 
-CLI tool that answers "when am I free?" questions about David's photography studio calendar. Pulls live iCal feeds, works out availability in Python, then asks a local LLM (LM Studio) to phrase the answer.
+macOS menu bar app that answers "when am I free?" about David's photography
+studio calendar. Reads the calendars subscribed in Calendar.app through
+EventKit, works out availability in Swift, and surfaces it three ways: the
+menu bar panel, a copy-for-email block, and a local MCP server.
 
-Run: `python3 studio_manager.py` (underscore, not hyphen). Deps: `requests icalendar recurring_ical_events openai python-dotenv`.
+Everything lives in `mac/`. Build and install with `./make_app.sh install`.
 
 ## Ground rules
 
-- **Never access David's calendars directly** (don't fetch the feed URLs, don't read them out of `.env`). Test with synthetic events built in code.
-- Don't edit `.env`. David edits it himself.
-- The LLM must never calculate dates, weekdays or statuses. All of that is done in Python and handed to the model as a finished grid. This was the fix for the original bug (model paired dates with the wrong weekdays).
+- **Never access David's calendars directly.** Test with synthetic events
+  built in code: `FakeCalendarSource`, `FakeEventSource`, `SMCP_FAKE_DIARY=1`.
+  Don't run the `smctl` commands that read real calendars (`calendars`, `map`,
+  `unmap`, `show`, `availability`, `audit`). Write and build them, let David
+  run them.
+- **Dates, weekdays and statuses are computed in code, never by a model.**
+  This was the fix for the original bug, where a model paired dates with the
+  wrong weekdays. It is also why the MCP server hands a caller the weekday
+  alongside each date rather than letting it work one out.
 - David prefers terse, direct replies. No em dashes.
+- **A test that has never failed proves nothing.** Break the thing on purpose
+  and watch the test catch it. Three checks in this project passed against
+  known-broken code before being fixed or deleted: the MCP privacy harness
+  (testing a stale binary), the panel size assertion (clamped by the frame it
+  was measuring), and the layout collapse check (not reproducible offscreen).
 
-## Config (`.env`)
+## History
 
-```
-CAL_CONFIRMED=
-CAL_1ST=
-CAL_2ND=
-CAL_PERSONAL=
-LM_STUDIO_KEY=
-```
+Started as a Python CLI, `studio_manager.py`: fetched webcal feeds, computed
+availability, then asked a local LLM through LM Studio to phrase the answer.
+Retired in November 2026 once the app replaced every part of it. The code is
+in git history.
 
-Each `CAL_` line can hold several links separated by commas; they're merged into that tier. If `.env` is missing the script writes this template and exits.
+What carried over, and why it is the way it is:
 
-`MODEL_NAME` near the top of the script is currently `qwen/qwen3.8-27b`. If left as `"model-identifier"` it auto-picks the only loaded LM Studio model, or lists them if several are loaded.
+- **The availability rules**, ported to Swift with the Python's
+  synthetic-event tests as the specification.
+- **No model computes anything.** The original bug was a model pairing dates
+  with the wrong weekdays. The fix moved all of it into code and handed the
+  model a finished grid; the app drops the model from the default path
+  altogether.
+- **The copy-for-email block was never the model's job**, which is why it kept
+  working on the days the model didn't.
 
-## Availability rules
+What the move to EventKit deleted outright: feed fetching, `.env` credentials,
+iCal parsing, recurrence expansion and timezone conversion, since the OS does
+all of it. The GUI deleted the natural-language query-windowing layer, and
+both of that layer's bugs went with it.
 
-Priority, highest first: CONFIRMED > 1ST_OPTION > PERSONAL_BLOCK > 2ND_OPTION > plain PERSONAL.
-
-| Situation | Grid / LLM label | Email label |
-|---|---|---|
-| Confirmed job | Unavailable (Confirmed) | Unavailable |
-| 1st option | Unavailable (1st optioned) | Unavailable (1st optioned) |
-| Personal event that blocks | Unavailable (Personal: name) | Unavailable |
-| 2nd option | Available (2nd optioned) | Available (2nd optioned) |
-| Short personal event | Available (Note: name) | Available |
-| Nothing | Available | Available |
-
-A personal event blocks a day if it's all-day, or overlaps 09:00-18:00 by `PERSONAL_BLOCK_HOURS` (4) or more.
-
-- Working days Mon-Fri; weekends are dropped unless the query mentions weekend/Saturday/Sunday.
-- Lookahead 90 days.
-- Multi-day events are spread across every day they cover. iCal DTEND is exclusive (all-day end date, or a timed end at 00:00, doesn't count as a covered day). Timezone-aware times are converted to local time first.
-- Recurring events are expanded with `recurring_ical_events`.
-- If any calendar link fails to download or parse, the query is aborted rather than answered with gaps.
-
-## Query windowing (token saving)
-
-Python parses the query and only sends the relevant grid rows to the LLM:
-- explicit dates ("8th", "8th sep", "Sep 8") -> padded window around the date
-- "this/next week", "next two weeks", "this/next month", "next two months"
-- a bare month name ("what's on in September")
-- "all/everything/full/whole/entire" -> full range
-- otherwise -> full 90 days, with runs of identical days collapsed into ranges
-
-`max_tokens=2000` caps the LLM reply; a cut-off reply prints a warning.
-
-## Output
-
-1. LLM response, then a timing line `⏱ Xs (model)` covering only the LLM call.
-2. "Copy for email" block built in Python (not by the LLM): `Mon 28 Sep: Available` lines with no notes, then "Notes (your reference only)" listing what's on each day. For a named date the email block covers just that Mon-Sun week.
-
-Note the Swift version separates weeks with a blank line in both halves of the
-block, and prefixes each client line with a traffic light (green available,
-yellow 2nd optioned, orange 1st optioned, red unavailable). The Python one
-does neither.
-
-`DayAvailability.clientMarker` pairs with `clientLabel`. A confirmed job and a
-personal block share red deliberately: both read "Unavailable", and the colour
-must not hint which it was. The notes section carries no markers, since it is
-for David rather than a client scanning for free days.
-
-## History / open threads
-
-- Model speed: qwen3.8-27b (dense, thinking on) is ~18 tok/s on M1 Max 64GB and can think for a very long time. Options discussed: gpt-oss-20b with reasoning effort set low/medium, or Qwen3-30B-A3B-Instruct-2507 (no thinking). Also suggested lowering LM Studio context length to ~8-16k.
-- Personal events on a second calendar weren't being picked up; fixed by comma-separated links. David is adding the second link himself.
+**`.env` is now unused.** It still holds live webcal URLs, which are bearer
+credentials: anyone holding one can read that whole calendar. Worth deleting,
+but David does that himself.
 
 ## macOS app (`mac/`)
 
-Swift package, the eventual replacement for the CLI. Reads calendars through
+Swift package. This is the whole project now. Reads calendars through
 **EventKit** (whatever is subscribed in Calendar.app) rather than fetching
-webcal URLs, which deletes the feed fetching, `.env` credentials, iCal
-parsing, recurrence expansion and timezone handling.
+webcal URLs.
 
 - `StudioManagerKit` — library. Tiers, calendar refs, tier mapping, EventKit
   source, and the availability rules (`AvailabilityEngine`, `DayAvailability`,
@@ -91,20 +65,16 @@ parsing, recurrence expansion and timezone handling.
 - `swift test` runs the suite. `swift run smctl demo` exercises the mapping
   against fake calendars and needs no calendar permission.
 
-Same rule as the Python side: **don't run the commands that read David's real
-calendars** (`smctl calendars`, `map`, `unmap`, `show`). Write and build them,
-let David run them. Use `FakeCalendarSource` for anything that needs data.
-
 Tier mapping is stored in UserDefaults suite `com.davidwilman.studio-manager`,
 keyed by identifier with the calendar title kept as a fallback: a subscription
 removed and re-added in Calendar.app comes back with a new identifier, and
 without the fallback the tier silently empties and a booked day reads as free.
 Ambiguous titles are reported rather than guessed.
 
-Known tradeoff vs the CLI: EventKit reads whatever Calendar.app last synced.
+Known tradeoff: EventKit reads whatever Calendar.app last synced.
 There is no public API to force-refresh a subscribed calendar and no exposed
-last-refreshed timestamp, so the CLI's "abort rather than answer with gaps"
-guarantee can't be reproduced exactly. Decision was to accept it and rely on
+last-refreshed timestamp, so the original CLI's "abort rather than
+answer with gaps" guarantee can't be reproduced exactly. Decision was to accept it and rely on
 Calendar.app's refresh interval.
 
 ### Availability rules in Swift
@@ -145,13 +115,29 @@ accounts: the VAT return reports free while bin day and birthdays report busy.
 So Free is a signal to respect where it appears, not a lever to rely on.
 Putting an event on the right calendar is the part he controls.
 
-Note the Python CLI still has the old all-day rule and so still loses those
-Fridays.
-
 `DayAvailability.kind` is the structured answer the UI colours by.
-`gridLabel` and `clientLabel` keep the exact wording of the Python output;
+`gridLabel` and `clientLabel` keep the exact wording of the original output;
 `clientLabel` discloses options on purpose but never a job name or a personal
 plan.
+
+### The copy-for-email block
+
+`EmailBlock` builds it from calendar data, never from a model. Two halves: the
+client list, then "Notes (your reference only)" with what is actually on each
+day.
+
+Weeks are separated by a blank line in both halves, grouped Monday-start via
+`DateRangePreset.startOfWeek` rather than `Calendar.firstWeekday`, which would
+put a Sunday at the top of its own group under some region settings.
+
+Each client line carries a traffic light from `DayAvailability.clientMarker`:
+green available, yellow 2nd optioned, orange 1st optioned, red unavailable. A
+confirmed job and a personal block share red deliberately, since both read
+"Unavailable" and the colour must not hint which it was. The notes half is
+unmarked: it is for David, not for a client scanning for free days.
+
+`clientOnly` splits the halves on the notes heading rather than on a blank
+line, so the week breaks cannot bleed notes into the client half.
 
 ### The app itself
 
