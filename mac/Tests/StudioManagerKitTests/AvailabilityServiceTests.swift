@@ -51,6 +51,40 @@ final class AvailabilityServiceTests: XCTestCase {
         XCTAssertEqual(days.count, PublicAvailability.maximumHorizonDays)
     }
 
+    /// Today is 4 Nov 2026, so day 90, counting today, is Mon 1 Feb 2027.
+    func testTheLastDayOfTheHorizonCanBeAskedAbout() throws {
+        let days = try service(events: []).days(fromISO: "2027-02-01", days: 1, includeWeekends: true)
+        XCTAssertEqual(days.map(\.date), ["2027-02-01"])
+    }
+
+    func testAStartBeyondTheHorizonIsRefused() {
+        XCTAssertThrowsError(try service().days(fromISO: "2027-02-02", days: 1, includeWeekends: true)) {
+            XCTAssertEqual($0 as? AvailabilityService.Failure, .beyondHorizon(lastDay: "2027-02-01"))
+        }
+        XCTAssertThrowsError(try service().days(fromISO: "2030-01-07", days: 5, includeWeekends: false))
+    }
+
+    func testARequestRunningPastTheHorizonStopsAtIt() throws {
+        let days = try service(events: []).days(fromISO: "2027-01-30", days: 90, includeWeekends: true)
+        XCTAssertEqual(days.map(\.date), ["2027-01-30", "2027-01-31", "2027-02-01"])
+    }
+
+    func testFreeDaysCannotLookPastTheHorizonEither() throws {
+        XCTAssertThrowsError(try service().freeDays(count: 1, fromISO: "2030-01-07", includeWeekends: false))
+        let days = try service(events: []).freeDays(count: 30, fromISO: "2027-01-29", includeWeekends: false)
+        XCTAssertEqual(days.map(\.date), ["2027-01-29", "2027-02-01"])
+    }
+
+    func testAStartBeyondTheHorizonIsRefusedBeforeTheCalendarsAreTouched() {
+        var sourceWasMade = false
+        let service = AvailabilityService(calendar: cal, now: { [now] in now }, makeSource: {
+            sourceWasMade = true
+            return FakeEventSource(events: [])
+        })
+        XCTAssertThrowsError(try service.days(fromISO: "2030-01-07", days: 1, includeWeekends: false))
+        XCTAssertFalse(sourceWasMade)
+    }
+
     func testAskingForNoDaysStillCoversOne() throws {
         let days = try service().days(fromISO: nil, days: 0, includeWeekends: false)
         XCTAssertEqual(days.count, 1)

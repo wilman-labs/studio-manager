@@ -40,11 +40,11 @@ struct Server {
                     "properties": [
                         "start": [
                             "type": "string",
-                            "description": "First day, yyyy-MM-dd. Defaults to today. Earlier dates are clamped to today.",
+                            "description": "First day, yyyy-MM-dd. Defaults to today. Earlier dates are clamped to today. A date more than \(PublicAvailability.maximumHorizonDays) days ahead is refused.",
                         ],
                         "days": [
                             "type": "integer",
-                            "description": "How many days to cover from the start, 1 to \(PublicAvailability.maximumHorizonDays). Defaults to 14.",
+                            "description": "How many days to cover from the start, 1 to \(PublicAvailability.maximumHorizonDays). Defaults to 14. The answer stops \(PublicAvailability.maximumHorizonDays) days from today, so it can be shorter than asked.",
                             "minimum": 1,
                             "maximum": PublicAvailability.maximumHorizonDays,
                         ],
@@ -75,7 +75,7 @@ struct Server {
                         ],
                         "start": [
                             "type": "string",
-                            "description": "Look from this day onward, yyyy-MM-dd. Defaults to today.",
+                            "description": "Look from this day onward, yyyy-MM-dd. Defaults to today. A date more than \(PublicAvailability.maximumHorizonDays) days ahead is refused.",
                         ],
                         "include_weekends": [
                             "type": "boolean",

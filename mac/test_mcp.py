@@ -48,6 +48,10 @@ REQUESTS = [
     {"jsonrpc": "2.0", "id": 7, "method": "tools/call",
      "params": {"name": "wipe_diary", "arguments": {}}},
     {"jsonrpc": "2.0", "id": 8, "method": "get_secrets"},
+    {"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+     "params": {"name": "get_availability", "arguments": {"start": "2099-01-05", "days": 5}}},
+    {"jsonrpc": "2.0", "id": 10, "method": "tools/call",
+     "params": {"name": "find_free_days", "arguments": {"start": "2099-01-05"}}},
 ]
 
 env = dict(os.environ, SMCP_FAKE_DIARY="1")
@@ -69,7 +73,7 @@ except Exception as e:
     check("stdout is pure JSON-RPC", False, str(e)); msgs = []
 
 by_id = {m.get("id"): m for m in msgs}
-check("notification drew no reply", len(msgs) == 8, f"got {len(msgs)} replies for 8 ids")
+check("notification drew no reply", len(msgs) == 10, f"got {len(msgs)} replies for 10 ids")
 
 init = by_id.get(1, {}).get("result", {})
 check("initialize handshake", init.get("protocolVersion") == "2025-06-18"
@@ -98,6 +102,11 @@ check("bad date refused, not guessed",
 
 capped = by_id.get(6, {}).get("result", {}).get("structuredContent", {}).get("days", [])
 check("horizon capped at 90 days", 0 < len(capped) <= 90, f"{len(capped)} rows")
+
+for rid, tool in [(9, "get_availability"), (10, "find_free_days")]:
+    far = by_id.get(rid, {}).get("result", {})
+    check(f"{tool} refuses a start beyond the horizon",
+          far.get("isError") is True and "structuredContent" not in far, json.dumps(far)[:120])
 
 check("unknown tool rejected", "error" in by_id.get(7, {}) or by_id[7]["result"].get("isError"))
 check("unknown method rejected", "error" in by_id.get(8, {}))

@@ -27,8 +27,8 @@ public struct PublicDay: Codable, Equatable, Sendable {
 }
 
 public enum PublicAvailability {
-    /// Hard ceiling on how many days one request can cover. An agent can
-    /// enumerate a window cheaply in a way a person emailing can't.
+    /// How many days ahead anything can be asked about, counting today. An
+    /// agent can enumerate a window cheaply in a way a person emailing can't.
     public static let maximumHorizonDays = 90
 
     /// Parse an ISO yyyy-MM-dd day. Returns nil for text that isn't one, so a

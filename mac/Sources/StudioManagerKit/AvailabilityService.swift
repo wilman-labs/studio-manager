@@ -9,6 +9,7 @@ public struct AvailabilityService {
         case notConfigured([CalendarTier])
         case mappingBroken(missing: Int)
         case badDate(String)
+        case beyondHorizon(lastDay: String)
 
         /// Vague about calendar contents, specific about what to go and fix.
         /// These strings reach the caller.
@@ -22,6 +23,8 @@ public struct AvailabilityService {
                 return "A mapped calendar is missing (\(missing) of them), so availability would be wrong. Open the app and re-map."
             case .badDate(let raw):
                 return "Couldn't read '\(raw)' as a date. Use yyyy-MM-dd."
+            case .beyondHorizon(let lastDay):
+                return "Availability is only given up to \(lastDay). Ask about an earlier date."
             }
         }
     }
@@ -58,8 +61,19 @@ public struct AvailabilityService {
             start = today
         }
 
-        let span = min(max(requested, 1), PublicAvailability.maximumHorizonDays)
-        let end = calendar.date(byAdding: .day, value: span - 1, to: start) ?? start
+        // The horizon runs from today, not from the start asked for. Capping
+        // only the length of a request would let a caller walk as far ahead as
+        // it liked, one window at a time.
+        let lastDay = calendar.date(byAdding: .day,
+                                    value: PublicAvailability.maximumHorizonDays - 1,
+                                    to: today) ?? today
+        guard start <= lastDay else {
+            throw Failure.beyondHorizon(lastDay: PublicAvailability.formatter("yyyy-MM-dd", calendar: calendar)
+                .string(from: lastDay))
+        }
+
+        let span = max(requested, 1)
+        let end = min(calendar.date(byAdding: .day, value: span - 1, to: start) ?? start, lastDay)
 
         return try AvailabilityReader(source: makeSource(), calendar: calendar)
             .days(from: start, through: end, includeWeekends: includeWeekends)
