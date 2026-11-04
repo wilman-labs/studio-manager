@@ -14,7 +14,7 @@ public struct AvailabilityView: View {
             Divider()
 
             if let problems = model.problems, problems.hasProblems {
-                ProblemBanner(problems: problems)
+                ProblemBanner(problems: problems) { model.confirmRematched() }
                 Divider()
             }
 
@@ -182,6 +182,7 @@ extension DayAvailability.Kind {
 
 struct ProblemBanner: View {
     let problems: ResolvedMapping
+    let confirmRematched: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -194,8 +195,14 @@ struct ProblemBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !problems.healed.isEmpty {
-                Text("Re-matched by name: \(problems.healed.map(\.title).joined(separator: ", "))")
+                Label("Re-matched by name: \(problems.healed.map(\.title).joined(separator: ", "))",
+                      systemImage: "questionmark.circle.fill")
+                    .foregroundStyle(.orange)
+                Text("Its ID changed, so this is now reading the calendar with that name in the same account. Check it's the right one.")
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("It's the right calendar", action: confirmRematched)
+                    .controlSize(.small)
             }
         }
         .font(.caption)

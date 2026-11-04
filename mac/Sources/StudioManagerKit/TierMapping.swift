@@ -2,14 +2,21 @@ import Foundation
 
 /// One calendar assigned to a tier.
 ///
-/// The title is stored alongside the identifier on purpose. A subscribed
-/// calendar that gets removed and re-added in Calendar.app comes back with a
-/// new `calendarIdentifier`, which would silently orphan the mapping and make
-/// the app report a booked day as free. Keeping the title lets `resolve`
+/// The title and account are stored alongside the identifier on purpose. A
+/// subscribed calendar that gets removed and re-added in Calendar.app can come
+/// back with a new `calendarIdentifier`, which would silently orphan the mapping
+/// and make the app report a booked day as free. Keeping them lets `resolve`
 /// recognise it and heal the binding.
 public struct CalendarBinding: Codable, Hashable, Sendable {
     public var identifier: String
     public var title: String
+    /// The account it lives under. Nil on a binding saved before this was
+    /// recorded; it is filled in the next time the calendar is found.
+    public var source: String?
+    /// Set when this was re-matched by name, until David confirms it's the
+    /// right calendar. Stored, so the notice survives a restart and still shows
+    /// when the MCP server was the one that made the match.
+    public var needsConfirmation: Bool?
 
     public init(identifier: String, title: String) {
         self.identifier = identifier
@@ -19,6 +26,7 @@ public struct CalendarBinding: Codable, Hashable, Sendable {
     public init(_ ref: CalendarRef) {
         self.identifier = ref.id
         self.title = ref.title
+        self.source = ref.sourceTitle
     }
 }
 
@@ -60,6 +68,13 @@ public struct TierMapping: Codable, Equatable, Sendable {
         }
     }
 
+    /// Accepts every re-match made so far, which clears the notice.
+    public mutating func confirmRematched() {
+        for t in CalendarTier.allCases {
+            self[t] = self[t].map { var binding = $0; binding.needsConfirmation = nil; return binding }
+        }
+    }
+
     public func tier(for ref: CalendarRef) -> CalendarTier? {
         CalendarTier.allCases.first { self[$0].contains { $0.identifier == ref.id } }
     }
@@ -76,7 +91,7 @@ public struct TierMapping: Codable, Equatable, Sendable {
 public struct ResolvedMapping: Equatable, Sendable {
     /// Calendar identifiers to read, per tier, all confirmed to exist.
     public var identifiers: [CalendarTier: [String]]
-    /// Bindings whose identifier changed but were matched back by title.
+    /// Bindings re-matched by name and not yet confirmed.
     public var healed: [CalendarBinding]
     /// Bindings that no longer match any calendar on this Mac.
     public var missing: [CalendarBinding]
@@ -87,9 +102,13 @@ public struct ResolvedMapping: Equatable, Sendable {
 extension TierMapping {
     /// Matches stored bindings against the calendars currently available.
     ///
-    /// Identifier first, then title as a fallback. A title match rewrites the
-    /// stored identifier so the repair is permanent, and is reported so the UI
-    /// can mention it rather than fixing things silently.
+    /// Identifier first, then name as a fallback. A name match rewrites the
+    /// stored identifier so the repair is permanent, and stays reported until
+    /// it is confirmed, because it can't prove it's the same calendar.
+    ///
+    /// A name match has to be the only calendar with that name, in the same
+    /// account, and not already mapped. Anything looser could quietly start
+    /// reading a different calendar, so it is reported as missing instead.
     public func resolve(against available: [CalendarRef]) -> (mapping: TierMapping, result: ResolvedMapping) {
         let byIdentifier = Dictionary(available.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // Ambiguous titles are dropped rather than guessed at: picking the
@@ -100,6 +119,8 @@ extension TierMapping {
             available.filter { titleCounts[$0.title] == 1 }.map { ($0.title, $0) },
             uniquingKeysWith: { a, _ in a }
         )
+
+        var claimed = Set(CalendarTier.allCases.flatMap { self[$0].map(\.identifier) })
 
         var repaired = self
         var identifiers: [CalendarTier: [String]] = [:]
@@ -113,12 +134,20 @@ extension TierMapping {
             for binding in self[tier] {
                 if let ref = byIdentifier[binding.identifier] {
                     live.append(ref.id)
-                    // Keep the stored title current if it was renamed.
-                    rebuilt.append(CalendarBinding(ref))
-                } else if let ref = byUniqueTitle[binding.title] {
+                    // Keep the stored title and account current.
+                    var current = CalendarBinding(ref)
+                    current.needsConfirmation = binding.needsConfirmation
+                    rebuilt.append(current)
+                    if current.needsConfirmation == true { healed.append(current) }
+                } else if let ref = byUniqueTitle[binding.title],
+                          binding.source == ref.sourceTitle,
+                          !claimed.contains(ref.id) {
+                    claimed.insert(ref.id)
                     live.append(ref.id)
-                    rebuilt.append(CalendarBinding(ref))
-                    healed.append(binding)
+                    var matched = CalendarBinding(ref)
+                    matched.needsConfirmation = true
+                    rebuilt.append(matched)
+                    healed.append(matched)
                 } else {
                     missing.append(binding)
                     rebuilt.append(binding)  // keep it, so it can come back

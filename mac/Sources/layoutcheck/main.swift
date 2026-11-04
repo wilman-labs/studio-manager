@@ -101,6 +101,17 @@ func run() -> Int32 {
             .environmentObject(AppModel.preview(
                 calendars: calendars.filter { $0.title != "Personal" }, mapping: mapped)),
                  to: dir.appendingPathComponent("mapping-missing.png"))
+        // A calendar that came back with a new identifier, matched by name.
+        let moved = calendars.map {
+            $0.title == "Personal"
+                ? CalendarRef(id: "cal-personal-new", title: $0.title, sourceTitle: $0.sourceTitle,
+                              isSubscribed: $0.isSubscribed)
+                : $0
+        }
+        writePNG(RootView().environmentObject(
+            AppModel.preview(days: days, calendars: moved, mapping: mapped,
+                             problems: mapped.resolve(against: moved).result)),
+                 to: dir.appendingPathComponent("availability-rematched.png"))
         // The same state from the main panel: warning up, copying off.
         let withoutDiary = calendars.filter { $0.title != "Personal" }
         writePNG(RootView().environmentObject(

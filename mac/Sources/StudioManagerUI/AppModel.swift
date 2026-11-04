@@ -145,6 +145,13 @@ public final class AppModel: ObservableObject {
         persist(m)
     }
 
+    /// David has checked that a calendar re-matched by name is the right one.
+    func confirmRematched() {
+        var m = mapping
+        m.confirmRematched()
+        persist(m)
+    }
+
     private func persist(_ m: TierMapping) {
         mapping = m
         mappingStore.save(m)

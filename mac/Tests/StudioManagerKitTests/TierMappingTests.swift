@@ -172,6 +172,105 @@ extension TierMappingTests {
         XCTAssertNotNil(UserDefaults(suiteName: TierMappingStore.suiteName))
     }
 
+    // MARK: - Matching by name only when it's safe
+
+    func testASameNamedCalendarInAnotherAccountIsNotAdopted() {
+        // The failure this guards: a calendar goes, a different one shares its
+        // name, and the app quietly starts reading the wrong diary.
+        var m = TierMapping()
+        m.assign(ref("gone", "Personal", source: "iCloud"), to: .personal)
+
+        let (repaired, result) = m.resolve(against: [ref("other", "Personal", source: "Google")])
+
+        XCTAssertNil(result.identifiers[.personal])
+        XCTAssertEqual(result.missing.map(\.title), ["Personal"])
+        XCTAssertEqual(repaired[.personal].map(\.identifier), ["gone"])
+    }
+
+    func testACalendarAlreadyMappedElsewhereIsNotAdopted() {
+        // Its events would count under two tiers at once.
+        let shared = ref("shared", "Shoots")
+        var m = TierMapping()
+        m.assign(ref("gone", "Shoots"), to: .firstOption)
+        m.assign(shared, to: .confirmed)
+
+        let (_, result) = m.resolve(against: [shared])
+
+        XCTAssertEqual(result.identifiers[.confirmed], ["shared"])
+        XCTAssertNil(result.identifiers[.firstOption])
+        XCTAssertEqual(result.missing.map(\.identifier), ["gone"])
+    }
+
+    func testTwoBindingsCannotBothAdoptTheSameCalendar() {
+        var m = TierMapping()
+        m.assign(ref("gone1", "Shoots"), to: .confirmed)
+        m.assign(ref("gone2", "Shoots"), to: .firstOption)
+
+        let (_, result) = m.resolve(against: [ref("new", "Shoots")])
+
+        XCTAssertEqual(result.healed.count, 1)
+        XCTAssertEqual(result.missing.count, 1)
+    }
+
+    // MARK: - A re-match staying visible until confirmed
+
+    func testARematchKeepsBeingReportedUntilConfirmed() {
+        var m = TierMapping()
+        m.assign(ref("old", "Diary"), to: .personal)
+        let live = ref("new", "Diary")
+
+        let (first, firstResult) = m.resolve(against: [live])
+        XCTAssertEqual(firstResult.healed.map(\.title), ["Diary"])
+
+        // Found by identifier now, and still not confirmed.
+        let (second, secondResult) = first.resolve(against: [live])
+        XCTAssertEqual(secondResult.healed.map(\.title), ["Diary"])
+        XCTAssertTrue(secondResult.hasProblems)
+
+        var confirmed = second
+        confirmed.confirmRematched()
+        let (_, thirdResult) = confirmed.resolve(against: [live])
+        XCTAssertTrue(thirdResult.healed.isEmpty)
+        XCTAssertFalse(thirdResult.hasProblems)
+    }
+
+    func testAnOrdinaryMappingIsNeverAskedToBeConfirmed() {
+        var m = TierMapping()
+        let live = ref("a", "Diary")
+        m.assign(live, to: .personal)
+        XCTAssertFalse(m.resolve(against: [live]).result.hasProblems)
+    }
+
+    func testARematchIsStillReadAndDoesNotCountAsMissing() {
+        var m = TierMapping()
+        m.assign(ref("old", "Diary"), to: .personal)
+        let (_, result) = m.resolve(against: [ref("new", "Diary")])
+        XCTAssertEqual(result.identifiers[.personal], ["new"])
+        XCTAssertTrue(result.missing.isEmpty)
+    }
+
+    // MARK: - Mappings saved by earlier versions
+
+    private func legacyMapping() throws -> TierMapping {
+        // Exactly what an earlier version wrote: no account, no flag.
+        let json = #"{"bindings":{"personal":[{"identifier":"p","title":"Diary"}]}}"#
+        return try JSONDecoder().decode(TierMapping.self, from: Data(json.utf8))
+    }
+
+    func testAnEarlierMappingStillLoadsAndPicksUpItsAccount() throws {
+        let (repaired, result) = try legacyMapping().resolve(against: [ref("p", "Diary", source: "iCloud")])
+        XCTAssertEqual(result.identifiers[.personal], ["p"])
+        XCTAssertFalse(result.hasProblems, "nothing to report on a normal upgrade")
+        XCTAssertEqual(repaired[.personal].first?.source, "iCloud")
+    }
+
+    func testAnEarlierMappingWithItsCalendarGoneIsNotGuessedAt() throws {
+        // With no account on record there's nothing to confirm a name match against.
+        let (_, result) = try legacyMapping().resolve(against: [ref("new", "Diary", source: "iCloud")])
+        XCTAssertEqual(result.missing.map(\.title), ["Diary"])
+        XCTAssertTrue(result.healed.isEmpty)
+    }
+
     // MARK: - Removing a calendar that has gone
 
     func testABindingForACalendarThatNoLongerExistsCanBeRemoved() {
@@ -205,8 +304,10 @@ extension TierMappingTests {
         XCTAssertEqual(result.healed.map(\.title), ["Confirmed Bookings"])
         XCTAssertEqual(store.load(), repaired, "the repair should be on disk")
 
-        let (_, second) = store.reconcile(store.load(), against: [live])
-        XCTAssertTrue(second.healed.isEmpty, "nothing left to heal the second time")
+        let (again, second) = store.reconcile(store.load(), against: [live])
+        XCTAssertEqual(again[.confirmed].map(\.identifier), ["new-id"], "not healed a second time")
+        XCTAssertEqual(second.healed.map(\.title), ["Confirmed Bookings"],
+                       "still reported, until it is confirmed")
     }
 
     func testReconcileWritesNothingWhenNothingChanged() throws {

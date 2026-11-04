@@ -282,6 +282,18 @@ final class AppModelTests: XCTestCase {
         XCTAssertNotNil(model.clientListText)
     }
 
+    func testARematchStaysVisibleAcrossRefreshesUntilConfirmed() throws {
+        let moved = CalendarRef(id: "p2", title: "Diary", sourceTitle: "iCloud", isSubscribed: false)
+        let model = try model(calendars: ChangingCalendars([bookings, first, second, moved]))
+        model.refresh()
+        model.refresh()
+        XCTAssertEqual(model.problems?.healed.map(\.title), ["Diary"], "must not vanish on the next refresh")
+
+        model.confirmRematched()
+
+        XCTAssertEqual(model.problems?.healed.count, 0)
+    }
+
     // MARK: - The calendar list being unreadable
 
     func testAnUnreadableCalendarListAnswersNothingRatherThanSomethingWrong() throws {
