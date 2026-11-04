@@ -9,7 +9,7 @@ import StudioManagerKit
 struct Server {
     static let protocolVersion = "2025-06-18"
     static let name = "studio-manager"
-    static let version = "0.1.0"
+    static let version = AppVersion.current
 
     private let service: AvailabilityService
     /// Runs before any tool call. Asks for calendar access on a real run; does

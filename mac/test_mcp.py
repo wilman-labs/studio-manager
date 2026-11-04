@@ -6,7 +6,7 @@ Runs the actual binary with SMCP_FAKE_DIARY=1 so the whole path is exercised
 uses is full of titles that must never escape, so the headline assertion is
 that none of them appear anywhere in what the server writes.
 """
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -86,6 +86,13 @@ check("notification drew no reply", len(msgs) == 14, f"got {len(msgs)} replies f
 init = by_id.get(1, {}).get("result", {})
 check("initialize handshake", init.get("protocolVersion") == "2025-06-18"
       and init.get("serverInfo", {}).get("name") == "studio-manager")
+
+source = open(os.path.join(HERE, "Sources/StudioManagerKit/AppVersion.swift")).read()
+expected = re.search(r'static let current = "(.+?)"', source).group(1)
+check("reports the version in the source", init.get("serverInfo", {}).get("version") == expected,
+      f"server says {init.get('serverInfo', {}).get('version')}, source says {expected}")
+printed = subprocess.run([BIN, "--version"], capture_output=True, text=True).stdout.strip()
+check("--version prints it", printed == expected, f"printed {printed!r}, source says {expected}")
 
 tools = {t["name"] for t in by_id.get(2, {}).get("result", {}).get("tools", [])}
 check("both tools advertised", tools == {"get_availability", "find_free_days"}, str(tools))

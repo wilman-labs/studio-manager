@@ -26,6 +26,14 @@ swift build -c release --product StudioManagerApp
 swift build -c release --product smcp
 BIN_DIR="$(swift build -c release --product StudioManagerApp --show-bin-path)"
 
+# One source of truth for the version, so the app and the server can't disagree.
+VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' Sources/StudioManagerKit/AppVersion.swift)"
+if [ -z "$VERSION" ]; then
+    echo "Couldn't read the version from AppVersion.swift."
+    exit 1
+fi
+BUILD="$(git rev-list --count HEAD)"
+
 # The icon is geometry rather than artwork, so there is nothing binary in the
 # repo to keep in sync. Regenerated only when the script that draws it changes,
 # because compiling it takes longer than the rest of this build.
@@ -44,6 +52,8 @@ cp "$BIN_DIR/smcp" "$BUNDLE/Contents/MacOS/smcp"
 cp Sources/StudioManagerApp/Info.plist "$BUNDLE/Contents/Info.plist"
 cp "$ICON" "$BUNDLE/Contents/Resources/AppIcon.icns"
 printf 'APPL????' > "$BUNDLE/Contents/PkgInfo"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" \
+                        -c "Set :CFBundleVersion $BUILD" "$BUNDLE/Contents/Info.plist"
 
 # Ad-hoc signature, because no signing identity is set up. It is a hash of the
 # code, so macOS can treat any rebuild that changes the code as a new program,
@@ -67,13 +77,23 @@ if ! ./test_mcp.py "$BUNDLE/Contents/MacOS/smcp" >"$VERIFY_LOG" 2>&1; then
 fi
 echo "  $(grep -c '^ok' "$VERIFY_LOG") checks passed, including no diary title in any output."
 
+# Everything is signed and verified by now, so a mismatch here means this script
+# or the bundle is wrong, not the code.
+STAMPED="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$BUNDLE/Contents/Info.plist")"
+REPORTED="$("$BUNDLE/Contents/MacOS/smcp" --version)"
+if [ "$STAMPED" != "$VERSION" ] || [ "$REPORTED" != "$VERSION" ]; then
+    echo "Version mismatch: source $VERSION, app $STAMPED, server $REPORTED."
+    exit 1
+fi
+
 if [ "$ACTION" = "install" ]; then
     if pgrep -f "$INSTALLED/Contents/MacOS/StudioManagerApp" >/dev/null 2>&1; then
         echo
         echo "Quit Studio Manager first (power button in the panel), then run this again."
         exit 1
     fi
-    echo "Installing to $INSTALLED..."
+    PREVIOUS="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$INSTALLED/Contents/Info.plist" 2>/dev/null || echo "none")"
+    echo "Installing to $INSTALLED, replacing version $PREVIOUS..."
     rm -rf "$INSTALLED"
     cp -R "$BUNDLE" "$INSTALLED"
     APP_PATH="$INSTALLED"
@@ -85,6 +105,10 @@ HELPER="$APP_PATH/Contents/MacOS/smcp"
 
 echo
 echo "Built: $APP_PATH"
+echo "Version: $VERSION (build $BUILD)"
+if [ -n "$(git status --porcelain)" ]; then
+    echo "Uncommitted changes: build $BUILD isn't exactly that commit."
+fi
 echo "Open:  open '$APP_PATH'"
 echo
 if [ "$ACTION" != "install" ] && [ ! -d "$INSTALLED" ]; then

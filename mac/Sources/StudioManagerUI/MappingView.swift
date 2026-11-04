@@ -56,6 +56,10 @@ public struct MappingView: View {
                     .buttonStyle(.borderless)
                     .font(.caption)
                 Spacer()
+                Text(AppVersion.display)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Spacer()
                 Button("Reload calendars") { model.refresh() }
                     .buttonStyle(.borderless)
                     .font(.caption)

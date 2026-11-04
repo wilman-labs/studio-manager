@@ -12,6 +12,7 @@ swift test                  # two test bundles, synthetic events only
 ./test_mcp.py               # the MCP server over real stdio, synthetic diary
 ./make_app.sh               # build, bundle and verify into build/
 ./make_app.sh install       # the same, then copy to /Applications
+.build/debug/smcp --version
 .build/debug/layoutcheck [--png <dir>]
 ```
 
@@ -58,6 +59,10 @@ mapping -> TierMappingStore.reconcile -> EventSource -> AvailabilityReader
 time, so a calendar removed while the app runs is noticed on the next refresh,
 including the one a store change triggers. If the list can't be read it answers
 nothing rather than a diary that looks empty.
+
+It also refreshes when the day changes, on waking from sleep and when the panel
+opens, and copying checks too, so a panel left running doesn't answer from
+yesterday. The "Calendars updated" line shows its date once it isn't today.
 
 With a mapped calendar missing, nothing goes out to anyone. The server refuses
 (`AvailabilityService.requireComplete`) and the panel's copy buttons switch off
@@ -138,10 +143,16 @@ whole weeks are added after it.
 Stored in UserDefaults suite `io.w-labs.studio-manager.shared`, so the app and
 the server read the same mapping. Deliberately not the bundle identifier.
 
-Bindings keep the identifier and the title. A subscription removed and re-added
+Bindings keep the identifier, the title and the account. A subscription removed and re-added
 in Calendar.app can come back with a new identifier; without the title the tier
-would empty silently and a booked day would read as free. A unique title match
-is healed and saved. A duplicated title is reported as missing, not guessed.
+would empty silently and a booked day would read as free.
+
+A name match has to be the only calendar with that name, in the same account,
+and not already mapped; anything else is reported as missing. A match stays
+reported until David confirms it, because it can't prove it's the same calendar.
+The flag is stored on the binding, so it survives a restart and still shows when
+the server made the match. Bindings saved before accounts were recorded pick one
+up the next time the calendar is found.
 
 `TierMappingStore.shared` adopts the pre-rename suite
 (`com.davidwilman.studio-manager.shared`) on a first load that finds nothing.
@@ -156,6 +167,11 @@ that exact helper. Menu bar only, no Dock icon.
 
 Bundle identifiers are `io.w-labs.studio-manager` and `.smcp`. Copyright reads
 "Copyright 2026 Wilman Laboratories Ltd".
+
+**Versioning:** `AppVersion.current` is the one place the version is set. The
+script stamps it into the bundle and stops if the app or server disagree. The
+build number is the commit count. It shows in settings, the server reports it,
+and `smcp --version` prints it. Bump it for a release and update `CHANGELOG.md`.
 
 **Signing is ad-hoc**, and the designated requirement is a hash of the code. So
 it is not a stable identity: macOS can treat any rebuild that changes the code
@@ -181,7 +197,11 @@ synced. Decision was to accept that and rely on Calendar.app's refresh interval.
 
 Local, read-only, stdio. No network, no port, no auth: the client launches it.
 Nothing can be asked about beyond 90 days from today, counting today. A start
-beyond that is refused, and a request running past it stops there.
+beyond that is refused, and a request running past it stops there. Wrong-typed or
+misspelt arguments and impossible dates are refused too (`ToolArguments`), never
+answered with a default: that would answer a different question from the one
+asked. Out-of-range numbers such as `days: 9999` are clamped, since the answer
+shows what it covered.
 Tools are `get_availability(start, days, include_weekends)` and
 `find_free_days(count, start, include_weekends)`, named so a future `hold_day`
 sits beside them. Tool descriptions name David on purpose: an agent answering an
@@ -223,18 +243,13 @@ panel, and open the real app to be sure.
 Found in the November 2026 review and left unfixed pending David's say-so.
 "Confirmed" means reproduced; the rest come from reading the code.
 
-1. The panel only re-reads on a calendar change, a range change or a manual
-   refresh, so it can show yesterday's range. "Calendars updated" has no date.
-2. Confirmed: `2027-02-31` is answered as 3 March instead of refused.
-3. Confirmed: wrong-typed arguments fall back silently. A numeric `start` answers
-   about today; `days: 2.5` answers as the default 14.
-4. Healing by title can adopt a different calendar that shares the name, and the
-   "re-matched" banner only shows until the next refresh.
-5. Two calendars with the same name look identical in the chooser.
-6. Access granted later in System Settings may not be noticed until relaunch.
-7. Malformed JSON is logged and ignored rather than answered with a parse error.
-8. Confirmed: a first call waiting on the permission prompt can time out the client.
-9. Versions are unmanaged: `smcp` says 0.1.0, the app 0.3.0.
+1. Two calendars with the same name look identical in the chooser.
+2. Access granted later in System Settings may not be noticed until relaunch.
+3. Malformed JSON is logged and ignored rather than answered with a parse error.
+4. Confirmed: a first call waiting on the permission prompt can time out the client.
+
+A subscribed calendar whose feed has died is not detected. It stays listed with
+its old events, and macOS doesn't tell apps when a feed last synced.
 
 ## Open threads
 

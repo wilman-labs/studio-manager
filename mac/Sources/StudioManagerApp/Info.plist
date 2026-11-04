@@ -14,10 +14,11 @@
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <!-- Stamped by make_app.sh from AppVersion.swift. Not set by hand. -->
     <key>CFBundleShortVersionString</key>
-    <string>0.3.0</string>
+    <string>0.0.0</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>0</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <!-- Menu bar only, no Dock icon and no main window. -->

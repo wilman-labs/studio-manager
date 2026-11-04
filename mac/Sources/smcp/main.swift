@@ -8,6 +8,11 @@ import StudioManagerKit
 // answers only whether a day is free. See PublicDay for why the diary itself
 // has no route out.
 
+if CommandLine.arguments.contains("--version") {
+    print(AppVersion.current)
+    exit(0)
+}
+
 let store = EKEventStore()
 let server: Server
 if SyntheticDiary.isEnabled {
