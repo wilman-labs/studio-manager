@@ -50,5 +50,10 @@ let package = Package(
             dependencies: ["StudioManagerKit"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .testTarget(
+            name: "StudioManagerUITests",
+            dependencies: ["StudioManagerKit", "StudioManagerUI"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

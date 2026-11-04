@@ -90,7 +90,6 @@ public struct AvailabilityView: View {
                 }
                 Spacer()
                 Button {
-                    model.loadCalendars()
                     model.refresh()
                 } label: {
                     Image(systemName: "arrow.clockwise")

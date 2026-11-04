@@ -14,7 +14,7 @@ public final class AppModel: ObservableObject {
         case restricted
     }
 
-    @Published private(set) var access: Access = .unknown
+    @Published private(set) var access: Access
     @Published private(set) var calendars: [CalendarRef] = []
     @Published private(set) var mapping = TierMapping()
     @Published private(set) var days: [DayAvailability] = []
@@ -30,13 +30,30 @@ public final class AppModel: ObservableObject {
         didSet { if oldValue != includeWeekends { refresh() } }
     }
 
-    private let store = EKEventStore()
-    private lazy var calendarSource = EventKitCalendarSource(store: store)
+    let store: EKEventStore
+    private let calendarSource: any CalendarSource
+    private let makeEventSource: (ResolvedMapping) -> any EventSource
     private let mappingStore: TierMappingStore
     private var observer: NSObjectProtocol?
 
-    public init(mappingStore: TierMappingStore = .shared) {
+    public convenience init() {
+        let store = EKEventStore()
+        self.init(store: store,
+                  mappingStore: .shared,
+                  calendarSource: EventKitCalendarSource(store: store),
+                  makeEventSource: { EventKitEventSource(store: store, resolved: $0) })
+    }
+
+    init(store: EKEventStore,
+         mappingStore: TierMappingStore,
+         calendarSource: any CalendarSource,
+         makeEventSource: @escaping (ResolvedMapping) -> any EventSource,
+         access: Access = .unknown) {
+        self.store = store
         self.mappingStore = mappingStore
+        self.calendarSource = calendarSource
+        self.makeEventSource = makeEventSource
+        self.access = access
         mapping = mappingStore.load()
         // Calendar.app syncing a subscription fires this, so the panel keeps
         // up without the user thinking about refreshing.
@@ -58,8 +75,11 @@ public final class AppModel: ObservableObject {
                                mapping: TierMapping = TierMapping(),
                                access: Access = .granted) -> AppModel {
         let throwaway = UserDefaults(suiteName: "io.w-labs.studio-manager.preview") ?? .standard
-        let model = AppModel(mappingStore: TierMappingStore(defaults: throwaway))
-        model.access = access
+        let model = AppModel(store: EKEventStore(),
+                             mappingStore: TierMappingStore(defaults: throwaway),
+                             calendarSource: FakeCalendarSource(refs: calendars),
+                             makeEventSource: { _ in FakeEventSource(events: []) },
+                             access: access)
         model.calendars = calendars
         model.mapping = mapping
         model.days = days
@@ -75,7 +95,6 @@ public final class AppModel: ObservableObject {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess:
             access = .granted
-            loadCalendars()
             refresh()
         case .denied, .writeOnly:
             access = .denied
@@ -90,22 +109,11 @@ public final class AppModel: ObservableObject {
 
     func requestAccess() async {
         do {
-            let granted = try await calendarSource.requestAccess()
+            let granted = try await EventKitCalendarSource(store: store).requestAccess()
             access = granted ? .granted : .denied
-            if granted {
-                loadCalendars()
-                refresh()
-            }
+            if granted { refresh() }
         } catch {
             access = .denied
-            errorText = error.localizedDescription
-        }
-    }
-
-    func loadCalendars() {
-        do {
-            calendars = try calendarSource.calendars()
-        } catch {
             errorText = error.localizedDescription
         }
     }
@@ -129,20 +137,24 @@ public final class AppModel: ObservableObject {
         refresh()
     }
 
+    /// Re-reads the calendar list as well as the events, every time. Resolving
+    /// the mapping against a remembered list would miss a calendar removed
+    /// since, and its days would read as free with no warning. If the list
+    /// can't be read at all, this answers nothing rather than something wrong.
     func refresh() {
         guard access == .granted else { return }
         errorText = nil
 
-        let (repaired, resolved) = mappingStore.reconcile(mapping, against: calendars)
-        if repaired != mapping { mapping = repaired }
-        problems = resolved
-
-        let calendar = Calendar.current
-        let range = preset.range(from: Date(), calendar: calendar)
-
         do {
-            let source = EventKitEventSource(store: store, resolved: resolved)
-            days = try AvailabilityReader(source: source, calendar: calendar)
+            calendars = try calendarSource.calendars()
+
+            let (repaired, resolved) = mappingStore.reconcile(mapping, against: calendars)
+            if repaired != mapping { mapping = repaired }
+            problems = resolved
+
+            let calendar = Calendar.current
+            let range = preset.range(from: Date(), calendar: calendar)
+            days = try AvailabilityReader(source: makeEventSource(resolved), calendar: calendar)
                 .days(from: range.start, through: range.end, includeWeekends: includeWeekends)
             lastRefreshed = Date()
         } catch {
