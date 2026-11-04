@@ -87,9 +87,12 @@ public struct AvailabilityView: View {
 
             HStack {
                 if let refreshed = model.lastRefreshed {
-                    Text("Updated \(refreshed.formatted(date: .omitted, time: .shortened))")
+                    // "Updated" on its own read as the app having updated
+                    // itself. This is when the calendars were last read.
+                    Text("Calendars updated \(refreshed.formatted(date: .omitted, time: .shortened))")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Spacer()
                 Button {

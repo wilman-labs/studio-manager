@@ -41,6 +41,21 @@ func check<V: View>(_ name: String, _ view: V, minHeight: CGFloat) -> Bool {
     return ok
 }
 
+/// Writes a panel to a PNG so it can be looked at. The size checks below
+/// cannot see crowding, clipping or an overlap, and this project has shipped
+/// all three.
+@MainActor
+func writePNG<V: View>(_ view: V, to url: URL) {
+    let host = NSHostingView(rootView: AnyView(view))
+    host.frame = CGRect(x: 0, y: 0, width: RootView.panelWidth, height: RootView.panelHeight)
+    host.layoutSubtreeIfNeeded()
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    guard let data = rep.representation(using: .png, properties: [:]) else { return }
+    try? data.write(to: url)
+    print("      wrote \(url.lastPathComponent)")
+}
+
 @MainActor
 func run() -> Int32 {
     let cal = Calendar.current
@@ -67,6 +82,22 @@ func run() -> Int32 {
     ]
     let days = AvailabilityEngine(rules: .default, calendar: cal)
         .days(from: today, through: cal.date(byAdding: .day, value: 13, to: today)!, events: events)
+
+    // --png <dir> renders the panels instead of measuring them.
+    if let i = CommandLine.arguments.firstIndex(of: "--png"),
+       i + 1 < CommandLine.arguments.count {
+        let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        print("rendering panels:")
+        writePNG(RootView().environmentObject(
+            AppModel.preview(days: days, calendars: calendars, mapping: mapped)),
+                 to: dir.appendingPathComponent("availability.png"))
+        writePNG(RootView().environmentObject(AppModel.preview(calendars: calendars)),
+                 to: dir.appendingPathComponent("mapping.png"))
+        writePNG(RootView().environmentObject(AppModel.preview(access: .notRequested)),
+                 to: dir.appendingPathComponent("permission.png"))
+        return 0
+    }
 
     var ok = true
     // An empty mapping is the state a new user lands in: four tier sections,

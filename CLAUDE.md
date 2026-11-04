@@ -279,6 +279,10 @@ always 340x480, but `RootView`'s fixed frame clamps whatever `fittingSize`
 reports, so it came back 340x480 even with a child demanding 900. It could not
 fail, so it went. Panel sizing needs eyes on the real menu bar.
 
+`layoutcheck --png <dir>` renders the panels to PNGs instead of measuring
+them, which is the only way to see crowding, clipping or an overlap. The size
+checks cannot, and this project has shipped all three.
+
 Note `swift build --show-bin-path` only prints a path, it does not build. The
 harness builds explicitly first, having initially been caught testing a stale
 binary and passing against code that leaked.
