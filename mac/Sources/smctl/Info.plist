@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>com.davidwilman.studio-manager.smctl</string>
+    <string>io.w-labs.studio-manager.smctl</string>
     <key>CFBundleName</key>
     <string>smctl</string>
     <key>NSCalendarsFullAccessUsageDescription</key>

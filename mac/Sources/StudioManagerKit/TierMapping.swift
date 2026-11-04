@@ -147,23 +147,44 @@ public struct TierMappingStore {
     /// to `.standard` while the CLI kept using the real suite. They happen to
     /// resolve to the same file today, so the two would agree by accident
     /// until something changed and they silently stopped.
-    public static let suiteName = "com.davidwilman.studio-manager.shared"
+    public static let suiteName = "io.w-labs.studio-manager.shared"
+
+    /// Where the mapping lived before the identifiers moved to the W-Labs
+    /// domain. Read once, on a first load that finds nothing, so an existing
+    /// mapping survives the rename instead of four calendars needing mapping
+    /// again. An empty tier reads exactly like a free day, so losing one
+    /// quietly would be worse than it sounds.
+    public static let legacySuiteName = "com.davidwilman.studio-manager.shared"
 
     public static var shared: TierMappingStore {
-        TierMappingStore(defaults: UserDefaults(suiteName: suiteName) ?? .standard)
+        TierMappingStore(defaults: UserDefaults(suiteName: suiteName) ?? .standard,
+                         legacy: UserDefaults(suiteName: legacySuiteName))
     }
 
     private let defaults: UserDefaults
+    private let legacy: UserDefaults?
 
-    public init(defaults: UserDefaults = .standard) {
+    /// `legacy` is nil unless asked for, so tests and any other caller never
+    /// reach into the real previous suite.
+    public init(defaults: UserDefaults = .standard, legacy: UserDefaults? = nil) {
         self.defaults = defaults
+        self.legacy = legacy
     }
 
     public func load() -> TierMapping {
-        guard let data = defaults.data(forKey: Self.defaultsKey),
-              let decoded = try? JSONDecoder().decode(TierMapping.self, from: data)
-        else { return TierMapping() }
-        return decoded
+        if let data = defaults.data(forKey: Self.defaultsKey),
+           let decoded = try? JSONDecoder().decode(TierMapping.self, from: data) {
+            return decoded
+        }
+        // Nothing stored yet. Adopt the pre-rename mapping if there is one,
+        // and write it through so this only happens once.
+        if let legacy,
+           let data = legacy.data(forKey: Self.defaultsKey),
+           let decoded = try? JSONDecoder().decode(TierMapping.self, from: data) {
+            save(decoded)
+            return decoded
+        }
+        return TierMapping()
     }
 
     public func save(_ mapping: TierMapping) {

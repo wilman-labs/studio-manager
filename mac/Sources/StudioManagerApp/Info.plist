@@ -7,7 +7,7 @@
     <key>CFBundleDisplayName</key>
     <string>Studio Manager</string>
     <key>CFBundleIdentifier</key>
-    <string>com.davidwilman.studio-manager</string>
+    <string>io.w-labs.studio-manager</string>
     <key>CFBundleExecutable</key>
     <string>StudioManagerApp</string>
     <key>CFBundleIconFile</key>
@@ -26,6 +26,6 @@
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>Studio Manager reads the calendars you have subscribed in Calendar.app to work out which days you are free.</string>
     <key>NSHumanReadableCopyright</key>
-    <string>David Wilman</string>
+    <string>Copyright 2026 Wilman Laboratories Ltd</string>
 </dict>
 </plist>

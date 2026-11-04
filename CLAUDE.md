@@ -193,9 +193,23 @@ they're tested. Weeks start Monday, computed from the weekday number rather
 than `Calendar.firstWeekday`, which follows the Mac's region and would start
 the week on Sunday for some locales.
 
-The shared UserDefaults suite is `com.davidwilman.studio-manager.shared`,
+Bundle identifiers are `io.w-labs.studio-manager` (plus `.smcp` and
+`.smctl`), from the w-labs.io domain. Copyright reads
+"Copyright 2026 Wilman Laboratories Ltd".
+
+The shared UserDefaults suite is `io.w-labs.studio-manager.shared`,
 deliberately not the bundle identifier: `UserDefaults(suiteName:)` rejects a
 suite named after the app's own bundle id.
+
+`TierMappingStore.shared` migrates from the pre-rename suite
+(`com.davidwilman.studio-manager.shared`) on a first load that finds nothing,
+and writes through so it happens once. Only `shared` wires the legacy suite:
+a plain `init` leaves it nil, so tests never read what is really on the
+machine. The migration never overwrites an existing mapping.
+
+MCP tool descriptions keep David's name on purpose: an agent answering an
+enquiry about him naming him is accurate. Worth revisiting if the server ever
+goes beyond this machine.
 
 ## MCP server (`mac/Sources/smcp`)
 
