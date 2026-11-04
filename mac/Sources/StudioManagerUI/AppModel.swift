@@ -73,6 +73,7 @@ public final class AppModel: ObservableObject {
     public static func preview(days: [DayAvailability] = [],
                                calendars: [CalendarRef] = [],
                                mapping: TierMapping = TierMapping(),
+                               problems: ResolvedMapping? = nil,
                                access: Access = .granted) -> AppModel {
         let throwaway = UserDefaults(suiteName: "io.w-labs.studio-manager.preview") ?? .standard
         let model = AppModel(store: EKEventStore(),
@@ -82,6 +83,7 @@ public final class AppModel: ObservableObject {
                              access: access)
         model.calendars = calendars
         model.mapping = mapping
+        model.problems = problems
         model.days = days
         model.lastRefreshed = Date()
         return model
@@ -163,15 +165,32 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    /// Copies the client-safe list. The notes stay out of it on purpose: this
-    /// is the text that gets pasted straight into a reply.
-    func copyClientList() {
-        copy(EmailBlock.clientOnly(days: days, calendar: .current))
+    /// Copying is what sends an answer to a client, so it is off whenever part
+    /// of the diary can't be read. A missing calendar's days read as free, and
+    /// pasting that could offer a booked day. Same stance as the MCP server,
+    /// which refuses in this state. The panel still shows the days, under a
+    /// warning, since that view is only for David.
+    var canCopy: Bool {
+        unmappedTiers.isEmpty && problems?.missing.isEmpty != false
     }
 
-    /// Copies the list plus the reference notes.
+    /// The client-safe list. The notes stay out of it on purpose: this is the
+    /// text that gets pasted straight into a reply.
+    var clientListText: String? {
+        canCopy ? EmailBlock.clientOnly(days: days, calendar: .current) : nil
+    }
+
+    /// The list plus the reference notes.
+    var listWithNotesText: String? {
+        canCopy ? EmailBlock.build(days: days, calendar: .current) : nil
+    }
+
+    func copyClientList() {
+        copy(clientListText)
+    }
+
     func copyWithNotes() {
-        copy(EmailBlock.build(days: days, calendar: .current))
+        copy(listWithNotesText)
     }
 
     private func copy(_ text: String?) {

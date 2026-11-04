@@ -78,6 +78,7 @@ public struct AvailabilityView: View {
                 Button("Copy with notes") { model.copyWithNotes() }
             }
             .frame(maxWidth: .infinity)
+            .disabled(!model.canCopy)
 
             HStack {
                 if let refreshed = model.lastRefreshed {
@@ -188,7 +189,7 @@ struct ProblemBanner: View {
                 Label("Missing: \(problems.missing.map(\.title).joined(separator: ", "))",
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                Text("Those tiers read as empty, which can show a booked day as free.")
+                Text("Days from that calendar are missing below, so a booked day can read as free. Copying is off until it's back or removed in Calendar settings (the gear).")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

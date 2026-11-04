@@ -101,6 +101,12 @@ func run() -> Int32 {
             .environmentObject(AppModel.preview(
                 calendars: calendars.filter { $0.title != "Personal" }, mapping: mapped)),
                  to: dir.appendingPathComponent("mapping-missing.png"))
+        // The same state from the main panel: warning up, copying off.
+        let withoutDiary = calendars.filter { $0.title != "Personal" }
+        writePNG(RootView().environmentObject(
+            AppModel.preview(days: days, calendars: withoutDiary, mapping: mapped,
+                             problems: mapped.resolve(against: withoutDiary).result)),
+                 to: dir.appendingPathComponent("availability-missing.png"))
         return 0
     }
 

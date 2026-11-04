@@ -8,7 +8,7 @@ bar panel, a copy-for-email block, and a local MCP server.
 Everything lives in `mac/`.
 
 ```
-swift test                  # the suite, synthetic events only
+swift test                  # two test bundles, synthetic events only
 ./test_mcp.py               # the MCP server over real stdio, synthetic diary
 ./make_app.sh               # build, bundle and verify into build/
 ./make_app.sh install       # the same, then copy to /Applications
@@ -54,9 +54,15 @@ mapping -> TierMappingStore.reconcile -> EventSource -> AvailabilityReader
                                    |-> publicProjection -> PublicDay -> MCP
 ```
 
-The two callers deliberately differ on one point. With a mapped calendar
-missing, the panel warns and still answers; the server refuses
-(`AvailabilityService.requireComplete`).
+`AppModel.refresh()` re-reads the calendar list as well as the events every
+time, so a calendar removed while the app runs is noticed on the next refresh,
+including the one a store change triggers. If the list can't be read it answers
+nothing rather than a diary that looks empty.
+
+With a mapped calendar missing, nothing goes out to anyone. The server refuses
+(`AvailabilityService.requireComplete`) and the panel's copy buttons switch off
+(`AppModel.canCopy`). The panel still shows the days under a warning, since that
+view is only for David. A healed calendar blocks neither.
 
 ## Availability rules
 
@@ -174,6 +180,8 @@ synced. Decision was to accept that and rely on Calendar.app's refresh interval.
 ## MCP server
 
 Local, read-only, stdio. No network, no port, no auth: the client launches it.
+Nothing can be asked about beyond 90 days from today, counting today. A start
+beyond that is refused, and a request running past it stops there.
 Tools are `get_availability(start, days, include_weekends)` and
 `find_free_days(count, start, include_weekends)`, named so a future `hold_day`
 sits beside them. Tool descriptions name David on purpose: an agent answering an
@@ -203,6 +211,9 @@ binary over stdio. With no argument it builds a fresh debug binary first (`swift
 build --show-bin-path` only prints a path, which once had the harness testing a
 stale binary); give it a path to test a specific one.
 
+`StudioManagerUITests` covers `AppModel` against injected fakes. `swift test`
+reports each bundle separately, so read both totals rather than the last line.
+
 `layoutcheck` measures the inner screens. It cannot reproduce MenuBarExtra's
 sizing, so it cannot clear a layout for the menu bar: use `--png` to look at a
 panel, and open the real app to be sure.
@@ -212,28 +223,18 @@ panel, and open the real app to be sure.
 Found in the November 2026 review and left unfixed pending David's say-so.
 "Confirmed" means reproduced; the rest come from reading the code.
 
-1. A calendar removed while the app runs reads as free with no warning, until a
-   manual refresh: `EKEventStoreChanged` calls `refresh()` but not
-   `loadCalendars()`, and `EventKitEventSource` drops an unknown calendar.
-2. "Copy for email" still works with a mapped calendar missing, so it can tell a
-   client a booked day is available. The server refuses in the same state.
-3. Confirmed: the 90-day cap limits one request, not how far ahead. A `start`
-   of 2030-01-07 gets an answer about 2030.
-4. The panel only re-reads on a calendar change, a range change or a manual
+1. The panel only re-reads on a calendar change, a range change or a manual
    refresh, so it can show yesterday's range. "Calendars updated" has no date.
-5. Confirmed: `2027-02-31` is answered as 3 March instead of refused.
-6. Confirmed: wrong-typed arguments fall back silently. A numeric `start` answers
+2. Confirmed: `2027-02-31` is answered as 3 March instead of refused.
+3. Confirmed: wrong-typed arguments fall back silently. A numeric `start` answers
    about today; `days: 2.5` answers as the default 14.
-7. Healing by title can adopt a different calendar that shares the name, and the
+4. Healing by title can adopt a different calendar that shares the name, and the
    "re-matched" banner only shows until the next refresh.
-8. Two calendars with the same name look identical in the chooser.
-9. "Reload calendars" doesn't refresh, so problems and days stay stale until the
-   next refresh.
-10. `refresh()` clears `errorText`, wiping a calendar-load error straight away.
-11. Access granted later in System Settings may not be noticed until relaunch.
-12. Malformed JSON is logged and ignored rather than answered with a parse error.
-13. Confirmed: a first call waiting on the permission prompt can time out the client.
-14. Versions are unmanaged: `smcp` says 0.1.0, the app 0.3.0.
+5. Two calendars with the same name look identical in the chooser.
+6. Access granted later in System Settings may not be noticed until relaunch.
+7. Malformed JSON is logged and ignored rather than answered with a parse error.
+8. Confirmed: a first call waiting on the permission prompt can time out the client.
+9. Versions are unmanaged: `smcp` says 0.1.0, the app 0.3.0.
 
 ## Open threads
 

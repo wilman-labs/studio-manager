@@ -110,6 +110,67 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(model.calendars.contains(added))
     }
 
+    // MARK: - Copying with part of the diary unreadable
+
+    func testBothCopiesWorkWhenEverythingIsMapped() throws {
+        let model = try model(calendars: ChangingCalendars(all))
+        model.refresh()
+
+        XCTAssertTrue(model.canCopy)
+        XCTAssertNotNil(model.clientListText)
+        XCTAssertNotNil(model.listWithNotesText)
+    }
+
+    func testNeitherCopyWorksWithAMappedCalendarMissing() throws {
+        // Its days read as free, so this text could offer a client a booked day.
+        let model = try model(calendars: ChangingCalendars([bookings, first, second]))
+        model.refresh()
+
+        XCTAssertFalse(model.days.isEmpty, "the panel still shows the days, under a warning")
+        XCTAssertFalse(model.canCopy)
+        XCTAssertNil(model.clientListText)
+        XCTAssertNil(model.listWithNotesText)
+    }
+
+    func testCopyingComesBackWithTheCalendar() throws {
+        let calendars = ChangingCalendars([bookings, first, second])
+        let model = try model(calendars: calendars)
+        model.refresh()
+        XCTAssertNil(model.clientListText)
+
+        calendars.refs = all
+        model.refresh()
+
+        XCTAssertNotNil(model.clientListText)
+    }
+
+    func testCopyingComesBackWhenTheMissingCalendarIsRemoved() throws {
+        // The way out when a calendar has gone for good: replace it. Personal
+        // stays mapped through a second calendar, so the tier isn't left empty.
+        let family = CalendarRef(id: "f", title: "Family", sourceTitle: "iCloud", isSubscribed: false)
+        let calendars = ChangingCalendars(all + [family])
+        let model = try model(calendars: calendars)
+        model.assign(family, to: .personal)
+
+        calendars.refs = [bookings, first, second, family]
+        model.refresh()
+        XCTAssertNil(model.clientListText)
+
+        model.unassign(identifier: diary.id)
+
+        XCTAssertNotNil(model.clientListText)
+    }
+
+    func testAHealedCalendarDoesNotStopCopying() throws {
+        // Same name, new identifier: the right calendar is still being read.
+        let moved = CalendarRef(id: "p2", title: "Diary", sourceTitle: "iCloud", isSubscribed: false)
+        let model = try model(calendars: ChangingCalendars([bookings, first, second, moved]))
+        model.refresh()
+
+        XCTAssertEqual(model.problems?.healed.count, 1)
+        XCTAssertNotNil(model.clientListText)
+    }
+
     // MARK: - The calendar list being unreadable
 
     func testAnUnreadableCalendarListAnswersNothingRatherThanSomethingWrong() throws {
