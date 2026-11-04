@@ -81,10 +81,10 @@ public struct AvailabilityView: View {
             .disabled(!model.canCopy)
 
             HStack {
-                if let refreshed = model.lastRefreshed {
+                if let updated = model.lastRefreshedText {
                     // "Updated" on its own read as the app having updated
                     // itself. This is when the calendars were last read.
-                    Text("Calendars updated \(refreshed.formatted(date: .omitted, time: .shortened))")
+                    Text("Calendars updated \(updated)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

@@ -34,7 +34,8 @@ public final class AppModel: ObservableObject {
     private let calendarSource: any CalendarSource
     private let makeEventSource: (ResolvedMapping) -> any EventSource
     private let mappingStore: TierMappingStore
-    private var observer: NSObjectProtocol?
+    private let now: () -> Date
+    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
     public convenience init() {
         let store = EKEventStore()
@@ -48,24 +49,35 @@ public final class AppModel: ObservableObject {
          mappingStore: TierMappingStore,
          calendarSource: any CalendarSource,
          makeEventSource: @escaping (ResolvedMapping) -> any EventSource,
-         access: Access = .unknown) {
+         access: Access = .unknown,
+         now: @escaping () -> Date = { Date() }) {
         self.store = store
         self.mappingStore = mappingStore
         self.calendarSource = calendarSource
         self.makeEventSource = makeEventSource
         self.access = access
+        self.now = now
         mapping = mappingStore.load()
+
         // Calendar.app syncing a subscription fires this, so the panel keeps
         // up without the user thinking about refreshing.
-        observer = NotificationCenter.default.addObserver(
-            forName: .EKEventStoreChanged, object: store, queue: .main
-        ) { [weak self] _ in
+        observe(.EKEventStoreChanged, on: .default, object: store)
+        // The range starts today, so a panel left running overnight would
+        // otherwise still be answering from yesterday. The app stays up for
+        // days at a time, and the Mac may have slept through midnight.
+        observe(.NSCalendarDayChanged, on: .default)
+        observe(NSWorkspace.didWakeNotification, on: NSWorkspace.shared.notificationCenter)
+    }
+
+    private func observe(_ name: Notification.Name, on center: NotificationCenter, object: Any? = nil) {
+        let token = center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        observers.append((center, token))
     }
 
     deinit {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
+        for observer in observers { observer.center.removeObserver(observer.token) }
     }
 
     /// A model with fixed contents, for the offscreen layout check. Builds no
@@ -155,14 +167,33 @@ public final class AppModel: ObservableObject {
             problems = resolved
 
             let calendar = Calendar.current
-            let range = preset.range(from: Date(), calendar: calendar)
+            let range = preset.range(from: now(), calendar: calendar)
             days = try AvailabilityReader(source: makeEventSource(resolved), calendar: calendar)
                 .days(from: range.start, through: range.end, includeWeekends: includeWeekends)
-            lastRefreshed = Date()
+            lastRefreshed = now()
         } catch {
             errorText = error.localizedDescription
             days = []
         }
+    }
+
+    /// Re-reads if the last read was on an earlier day. The notifications above
+    /// should catch this first; this is for when the panel opens, and for the
+    /// moment of copying, when a stale answer would actually reach a client.
+    func refreshIfStale() {
+        guard let lastRefreshed else {
+            refresh()
+            return
+        }
+        if !Calendar.current.isDate(lastRefreshed, inSameDayAs: now()) { refresh() }
+    }
+
+    /// The time alone reads as today, so an earlier read has to say its date.
+    var lastRefreshedText: String? {
+        guard let lastRefreshed else { return nil }
+        let time = lastRefreshed.formatted(date: .omitted, time: .shortened)
+        if Calendar.current.isDate(lastRefreshed, inSameDayAs: now()) { return time }
+        return "\(DayAvailability.dayFormatter().string(from: lastRefreshed)), \(time)"
     }
 
     /// Copying is what sends an answer to a client, so it is off whenever part
@@ -185,12 +216,22 @@ public final class AppModel: ObservableObject {
         canCopy ? EmailBlock.build(days: days, calendar: .current) : nil
     }
 
+    func freshClientList() -> String? {
+        refreshIfStale()
+        return clientListText
+    }
+
+    func freshListWithNotes() -> String? {
+        refreshIfStale()
+        return listWithNotesText
+    }
+
     func copyClientList() {
-        copy(clientListText)
+        copy(freshClientList())
     }
 
     func copyWithNotes() {
-        copy(listWithNotesText)
+        copy(freshListWithNotes())
     }
 
     private func copy(_ text: String?) {

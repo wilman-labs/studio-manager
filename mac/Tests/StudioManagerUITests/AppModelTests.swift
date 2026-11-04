@@ -51,6 +51,30 @@ final class AppModelTests: XCTestCase {
 
     private var all: [CalendarRef] { [bookings, first, second, diary] }
 
+    /// A clock that can be moved on, starting Wed 4 Nov 2026 at 10:00 local.
+    private final class Clock {
+        var date = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 4, hour: 10))!
+        func advance(days: Int) { date = Calendar.current.date(byAdding: .day, value: days, to: date)! }
+    }
+
+    private func model(clock: Clock) throws -> AppModel {
+        let store = TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
+        var mapping = TierMapping()
+        for (ref, tier) in [(bookings, CalendarTier.confirmed), (first, .firstOption),
+                            (second, .secondOption), (diary, .personal)] {
+            mapping.assign(ref, to: tier)
+        }
+        store.save(mapping)
+        return AppModel(store: EKEventStore(), mappingStore: store,
+                        calendarSource: ChangingCalendars(all),
+                        makeEventSource: { _ in FakeEventSource(events: []) },
+                        access: .granted, now: { clock.date })
+    }
+
+    private func firstDay(_ model: AppModel) -> Int? {
+        model.days.first.map { Calendar.current.component(.day, from: $0.date) }
+    }
+
     /// The change notification arrives on the main queue and then hops to the
     /// main actor, so give it a moment rather than assuming it has landed.
     private func waitUntil(_ condition: () -> Bool,
@@ -108,6 +132,93 @@ final class AppModelTests: XCTestCase {
         model.refresh()
 
         XCTAssertTrue(model.calendars.contains(added))
+    }
+
+    // MARK: - Left running overnight
+
+    func testTheDayChangingMovesThePanelOn() async throws {
+        let clock = Clock()
+        let model = try model(clock: clock)
+        model.refresh()
+        XCTAssertEqual(firstDay(model), 4)
+
+        clock.advance(days: 1)
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+
+        try await waitUntil { self.firstDay(model) == 5 }
+    }
+
+    func testWakingFromSleepMovesThePanelOn() async throws {
+        let clock = Clock()
+        let model = try model(clock: clock)
+        model.refresh()
+
+        clock.advance(days: 1)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+
+        try await waitUntil { self.firstDay(model) == 5 }
+    }
+
+    func testAStaleReadIsRefreshedAtTheMomentOfCopying() throws {
+        // The last line of defence: no notification has fired, and this is the
+        // text about to reach a client.
+        let clock = Clock()
+        let model = try model(clock: clock)
+        model.refresh()
+
+        clock.advance(days: 1)
+        XCTAssertEqual(firstDay(model), 4, "nothing has told it yet")
+
+        let client = try XCTUnwrap(model.freshClientList())
+        XCTAssertTrue(client.contains("Thu 5 Nov"), client)
+        XCTAssertFalse(client.contains("Wed 4 Nov"), client)
+    }
+
+    func testCopyingWithNotesIsRefreshedToo() throws {
+        let clock = Clock()
+        let model = try model(clock: clock)
+        model.refresh()
+
+        clock.advance(days: 1)
+        let text = try XCTUnwrap(model.freshListWithNotes())
+        XCTAssertFalse(text.contains("Wed 4 Nov"), text)
+    }
+
+    func testAReadFromTodayIsNotRepeated() throws {
+        let clock = Clock()
+        let calendars = ChangingCalendars(all)
+        let store = TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
+        let model = AppModel(store: EKEventStore(), mappingStore: store,
+                             calendarSource: calendars,
+                             makeEventSource: { _ in FakeEventSource(events: []) },
+                             access: .granted, now: { clock.date })
+        model.refresh()
+
+        calendars.refs = []
+        model.refreshIfStale()
+        XCTAssertEqual(model.calendars.count, 4, "same day, so it should not have re-read")
+
+        clock.advance(days: 1)
+        model.refreshIfStale()
+        XCTAssertEqual(model.calendars.count, 0, "a new day, so it should have")
+    }
+
+    func testTheFirstReadIsNeverSkipped() throws {
+        let model = try model(clock: Clock())
+        XCTAssertNil(model.lastRefreshedText)
+        model.refreshIfStale()
+        XCTAssertFalse(model.days.isEmpty)
+    }
+
+    func testTheUpdatedTimeSaysItsDateOnceItIsNotToday() throws {
+        let clock = Clock()
+        let model = try model(clock: clock)
+        model.refresh()
+        XCTAssertFalse(try XCTUnwrap(model.lastRefreshedText).contains("Nov"), "today needs no date")
+
+        clock.advance(days: 1)
+        XCTAssertTrue(try XCTUnwrap(model.lastRefreshedText).hasPrefix("Wed 4 Nov, "),
+                      "a time alone would read as today")
     }
 
     // MARK: - Copying with part of the diary unreadable

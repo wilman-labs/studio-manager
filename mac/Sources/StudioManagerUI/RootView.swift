@@ -37,6 +37,11 @@ public struct RootView: View {
             Color(nsColor: .windowBackgroundColor)
                 .ignoresSafeArea()
         )
+        // Opening the panel is the moment an out-of-date answer would be read.
+        .onAppear { model.refreshIfStale() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            model.refreshIfStale()
+        }
     }
 }
 
