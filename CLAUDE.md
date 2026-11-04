@@ -69,6 +69,12 @@ With a mapped calendar missing, nothing goes out to anyone. The server refuses
 (`AppModel.canCopy`). The panel still shows the days under a warning, since that
 view is only for David. A healed calendar blocks neither.
 
+A tier with no calendar is stricter. The main panel shows a message and a Choose
+calendars button instead of days (`AppModel.daysToShow`), with copying off. The
+app always opens there, first run included, so settings is only ever reached from
+it: its button reads Back while a tier is empty and Done otherwise. Quit lives on
+the main panel.
+
 ## Availability rules
 
 `AvailabilityEngine` settles every day. Its tests are the specification: change

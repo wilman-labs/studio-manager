@@ -86,7 +86,8 @@ public final class AppModel: ObservableObject {
                                calendars: [CalendarRef] = [],
                                mapping: TierMapping = TierMapping(),
                                problems: ResolvedMapping? = nil,
-                               access: Access = .granted) -> AppModel {
+                               access: Access = .granted,
+                               showingSettings: Bool = false) -> AppModel {
         let throwaway = UserDefaults(suiteName: "io.w-labs.studio-manager.preview") ?? .standard
         let model = AppModel(store: EKEventStore(),
                              mappingStore: TierMappingStore(defaults: throwaway),
@@ -98,12 +99,27 @@ public final class AppModel: ObservableObject {
         model.problems = problems
         model.days = days
         model.lastRefreshed = Date()
+        model.showingSettings = showingSettings
         return model
     }
 
     /// Tiers with no calendar behind them. An empty tier looks exactly like a
     /// free day, so this is surfaced rather than left to be discovered.
     var unmappedTiers: [CalendarTier] { mapping.unmappedTiers }
+
+    /// Nothing with a tier empty. Those days would read as free with nothing
+    /// behind them, and with every tier empty the whole list would be green.
+    /// Stricter than a missing calendar, which keeps its days under a warning.
+    var daysToShow: [DayAvailability] {
+        unmappedTiers.isEmpty ? days : []
+    }
+
+    /// What the panel says when `daysToShow` is empty.
+    var emptyMessage: String {
+        if unmappedTiers.isEmpty { return "Nothing in this range." }
+        let names = unmappedTiers.map(\.displayName).joined(separator: ", ")
+        return "No calendar chosen for: \(names). Availability can't be worked out until there is one."
+    }
 
     public func start() async {
         switch EKEventStore.authorizationStatus(for: .event) {

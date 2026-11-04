@@ -20,7 +20,7 @@ public struct RootView: View {
             case .denied, .restricted:
                 AccessProblemView()
             case .granted:
-                if model.showingSettings || !model.unmappedTiers.isEmpty {
+                if model.showingSettings {
                     MappingView()
                 } else {
                     AvailabilityView()

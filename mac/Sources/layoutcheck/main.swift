@@ -91,7 +91,7 @@ func run() -> Int32 {
         writePNG(RootView().environmentObject(
             AppModel.preview(days: days, calendars: calendars, mapping: mapped)),
                  to: dir.appendingPathComponent("availability.png"))
-        writePNG(RootView().environmentObject(AppModel.preview(calendars: calendars)),
+        writePNG(RootView().environmentObject(AppModel.preview(calendars: calendars, showingSettings: true)),
                  to: dir.appendingPathComponent("mapping.png"))
         writePNG(RootView().environmentObject(AppModel.preview(access: .notRequested)),
                  to: dir.appendingPathComponent("permission.png"))
@@ -118,6 +118,15 @@ func run() -> Int32 {
             AppModel.preview(days: days, calendars: withoutDiary, mapping: mapped,
                              problems: mapped.resolve(against: withoutDiary).result)),
                  to: dir.appendingPathComponent("availability-missing.png"))
+        // A tier empty, which is how a first run opens: no days, copying off.
+        var partial = mapped
+        partial.unassign(identifier: calendars.first { $0.title == "Personal" }!.id)
+        writePNG(RootView().environmentObject(
+            AppModel.preview(days: days, calendars: calendars, mapping: partial)),
+                 to: dir.appendingPathComponent("availability-unmapped.png"))
+        writePNG(RootView().environmentObject(
+            AppModel.preview(calendars: calendars, mapping: partial, showingSettings: true)),
+                 to: dir.appendingPathComponent("mapping-unmapped.png"))
         return 0
     }
 

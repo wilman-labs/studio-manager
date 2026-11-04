@@ -26,17 +26,24 @@ public struct AvailabilityView: View {
                 Divider()
             }
 
-            if model.days.isEmpty {
-                Text("Nothing in this range.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(24)
+            if model.daysToShow.isEmpty {
+                VStack(spacing: 12) {
+                    Text(model.emptyMessage)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !model.unmappedTiers.isEmpty {
+                        Button("Choose calendars") { model.showingSettings = true }
+                            .keyboardShortcut(.defaultAction)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(24)
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(model.days, id: \.date) { day in
+                        ForEach(model.daysToShow, id: \.date) { day in
                             DayRow(day: day, label: Self.dayFormatter.string(from: day.date))
                         }
                     }

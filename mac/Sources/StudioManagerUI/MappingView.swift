@@ -1,8 +1,8 @@
 import SwiftUI
 import StudioManagerKit
 
-/// Which calendar feeds which tier. Shown automatically until every tier has
-/// something behind it, because an unmapped tier reads exactly like a free day.
+/// Which calendar feeds which tier. Always reached from the main panel, which
+/// says when a tier is empty, so Back is accurate.
 public struct MappingView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -16,6 +16,9 @@ public struct MappingView: View {
                 if model.unmappedTiers.isEmpty {
                     Button("Done") { model.showingSettings = false }
                         .keyboardShortcut(.defaultAction)
+                } else {
+                    // Not Done, because it isn't.
+                    Button("Back") { model.showingSettings = false }
                 }
             }
             .padding(12)
@@ -51,18 +54,21 @@ public struct MappingView: View {
 
             Divider()
 
-            HStack {
-                Button("Quit") { NSApplication.shared.terminate(nil) }
-                    .buttonStyle(.borderless)
-                    .font(.caption)
-                Spacer()
+            // Layered rather than spaced out, so the version sits on the panel's
+            // centre however wide the text either side of it is.
+            ZStack {
+                HStack {
+                    Text("W-Labs")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Reload calendars") { model.refresh() }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                }
                 Text(AppVersion.display)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                Spacer()
-                Button("Reload calendars") { model.refresh() }
-                    .buttonStyle(.borderless)
-                    .font(.caption)
             }
             .padding(12)
         }

@@ -221,6 +221,64 @@ final class AppModelTests: XCTestCase {
                       "a time alone would read as today")
     }
 
+    // MARK: - A tier with no calendar
+
+    private func modelWithNothingMapped() throws -> AppModel {
+        AppModel(store: EKEventStore(),
+                 mappingStore: TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName))),
+                 calendarSource: ChangingCalendars(all),
+                 makeEventSource: { _ in FakeEventSource(events: []) },
+                 access: .granted)
+    }
+
+    func testAnEmptyTierStillOpensOnTheMainPanel() throws {
+        // Settings is only ever reached from there, which is what makes Back
+        // the right word for its button.
+        let model = try modelWithNothingMapped()
+        model.refresh()
+        XCTAssertFalse(model.showingSettings)
+    }
+
+    func testEmptyingATierInSettingsStaysInSettings() throws {
+        let model = try model(calendars: ChangingCalendars(all))
+        model.showingSettings = true
+        model.unassign(identifier: diary.id)
+        XCTAssertTrue(model.showingSettings)
+    }
+
+    func testAnEmptyTierShowsNoDaysAndCopiesNothing() throws {
+        // These days would read as free with nothing behind them.
+        let model = try model(calendars: ChangingCalendars(all))
+        model.unassign(identifier: bookings.id)
+
+        XCTAssertFalse(model.days.isEmpty, "the read still happened, so hiding is what's under test")
+        XCTAssertTrue(model.daysToShow.isEmpty)
+        XCTAssertFalse(model.canCopy)
+        XCTAssertNil(model.clientListText)
+        XCTAssertNil(model.listWithNotesText)
+    }
+
+    func testTheEmptyPanelNamesTheTiers() throws {
+        let model = try model(calendars: ChangingCalendars(all))
+        model.unassign(identifier: bookings.id)
+        model.unassign(identifier: diary.id)
+
+        XCTAssertTrue(model.emptyMessage.contains(CalendarTier.confirmed.displayName))
+        XCTAssertTrue(model.emptyMessage.contains(CalendarTier.personal.displayName))
+        XCTAssertFalse(model.emptyMessage.contains(CalendarTier.firstOption.displayName))
+    }
+
+    func testDaysComeBackOnceEveryTierHasACalendar() throws {
+        let model = try model(calendars: ChangingCalendars(all))
+        model.unassign(identifier: diary.id)
+        XCTAssertTrue(model.daysToShow.isEmpty)
+
+        model.assign(diary, to: .personal)
+        XCTAssertFalse(model.daysToShow.isEmpty)
+        XCTAssertEqual(model.emptyMessage, "Nothing in this range.")
+        XCTAssertTrue(model.canCopy)
+    }
+
     // MARK: - Copying with part of the diary unreadable
 
     func testBothCopiesWorkWhenEverythingIsMapped() throws {

@@ -19,6 +19,10 @@ The build number is the commit count, so it moves on its own.
   instead of answering something else.
 - A calendar is only re-matched by name in the same account, and only if it
   isn't already mapped. The notice stays until confirmed.
+- Settings has W-Labs where Quit was, with the version centred. With a tier empty
+  it offers Back instead of Done.
+- The app always opens on the main panel. With a tier empty it shows a message
+  and a Choose calendars button instead of days, rather than opening on settings.
 
 ### Fixed
 - A calendar removed while the app runs now triggers the warning.
