@@ -191,4 +191,18 @@ final class AvailabilityServiceTests: XCTestCase {
         XCTAssertEqual(PublicAvailability.date(fromISO: "2026-11-04", calendar: cal), d(2026, 11, 4))
         XCTAssertNil(PublicAvailability.date(fromISO: "not-a-date", calendar: cal))
     }
+
+    func testAnImpossibleDateIsRefusedRatherThanRolledForward() {
+        for impossible in ["2027-02-31", "2027-02-29", "2026-13-01", "2026-11-31", "2026-00-10"] {
+            XCTAssertNil(PublicAvailability.date(fromISO: impossible, calendar: cal), impossible)
+        }
+        XCTAssertEqual(PublicAvailability.date(fromISO: "2028-02-29", calendar: cal), d(2028, 2, 29),
+                       "a real leap day still works")
+    }
+
+    func testOnlyTheExactFormatIsAccepted() {
+        for sloppy in ["2026-1-5", "2026-11-4", "04-11-2026", "2026-11-04T10:00", " 2026-11-04"] {
+            XCTAssertNil(PublicAvailability.date(fromISO: sloppy, calendar: cal), sloppy)
+        }
+    }
 }

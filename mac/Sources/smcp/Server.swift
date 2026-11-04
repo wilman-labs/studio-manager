@@ -121,32 +121,31 @@ struct Server {
 
         case "tools/call":
             let name = params["name"] as? String ?? ""
-            let arguments = params["arguments"] as? [String: Any] ?? [:]
-            return await call(name, arguments)
+            return await call(name, params["arguments"])
 
         default:
             return .failure(JSONRPCError(code: -32601, message: "Unknown method '\(method)'"))
         }
     }
 
-    private func call(_ name: String, _ args: [String: Any]) async -> Result<[String: Any], JSONRPCError> {
-        await prepare()
-
+    private func call(_ name: String, _ rawArguments: Any?) async -> Result<[String: Any], JSONRPCError> {
         do {
             let days: [PublicDay]
             switch name {
             case "get_availability":
-                days = try service.days(
-                    fromISO: args["start"] as? String,
-                    days: args["days"] as? Int ?? 14,
-                    includeWeekends: args["include_weekends"] as? Bool ?? false
-                )
+                let args = try ToolArguments(rawArguments, allowed: ["start", "days", "include_weekends"])
+                let start = try args.string("start")
+                let requested = try args.int("days") ?? 14
+                let weekends = try args.bool("include_weekends") ?? false
+                await prepare()
+                days = try service.days(fromISO: start, days: requested, includeWeekends: weekends)
             case "find_free_days":
-                days = try service.freeDays(
-                    count: args["count"] as? Int ?? 5,
-                    fromISO: args["start"] as? String,
-                    includeWeekends: args["include_weekends"] as? Bool ?? false
-                )
+                let args = try ToolArguments(rawArguments, allowed: ["count", "start", "include_weekends"])
+                let count = try args.int("count") ?? 5
+                let start = try args.string("start")
+                let weekends = try args.bool("include_weekends") ?? false
+                await prepare()
+                days = try service.freeDays(count: count, fromISO: start, includeWeekends: weekends)
             default:
                 return .failure(JSONRPCError(code: -32602, message: "Unknown tool '\(name)'"))
             }

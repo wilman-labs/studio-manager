@@ -31,11 +31,16 @@ public enum PublicAvailability {
     /// agent can enumerate a window cheaply in a way a person emailing can't.
     public static let maximumHorizonDays = 90
 
-    /// Parse an ISO yyyy-MM-dd day. Returns nil for text that isn't one, so a
-    /// malformed request is refused.
+    /// Parse an ISO yyyy-MM-dd day. Returns nil for anything that isn't exactly
+    /// one, so a malformed request is refused. DateFormatter on its own rolls an
+    /// impossible date forward, reading 2027-02-31 as 3 March, so the result has
+    /// to format back to what was asked for.
     public static func date(fromISO string: String, calendar: Calendar = .current) -> Date? {
-        formatter("yyyy-MM-dd", calendar: calendar).date(from: string)
-            .map { calendar.startOfDay(for: $0) }
+        let formatter = formatter("yyyy-MM-dd", calendar: calendar)
+        guard let date = formatter.date(from: string),
+              formatter.string(from: date) == string
+        else { return nil }
+        return calendar.startOfDay(for: date)
     }
 
     static func formatter(_ format: String, calendar: Calendar) -> DateFormatter {

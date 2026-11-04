@@ -10,6 +10,7 @@ public struct AvailabilityService {
         case mappingBroken(missing: Int)
         case badDate(String)
         case beyondHorizon(lastDay: String)
+        case badArgument(String)
 
         /// Vague about calendar contents, specific about what to go and fix.
         /// These strings reach the caller.
@@ -25,6 +26,8 @@ public struct AvailabilityService {
                 return "Couldn't read '\(raw)' as a date. Use yyyy-MM-dd."
             case .beyondHorizon(let lastDay):
                 return "Availability is only given up to \(lastDay). Ask about an earlier date."
+            case .badArgument(let message):
+                return message
             }
         }
     }

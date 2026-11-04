@@ -52,6 +52,14 @@ REQUESTS = [
      "params": {"name": "get_availability", "arguments": {"start": "2099-01-05", "days": 5}}},
     {"jsonrpc": "2.0", "id": 10, "method": "tools/call",
      "params": {"name": "find_free_days", "arguments": {"start": "2099-01-05"}}},
+    {"jsonrpc": "2.0", "id": 11, "method": "tools/call",
+     "params": {"name": "get_availability", "arguments": {"start": "2027-02-31"}}},
+    {"jsonrpc": "2.0", "id": 12, "method": "tools/call",
+     "params": {"name": "get_availability", "arguments": {"start": 20301231}}},
+    {"jsonrpc": "2.0", "id": 13, "method": "tools/call",
+     "params": {"name": "get_availability", "arguments": {"days": 2.5}}},
+    {"jsonrpc": "2.0", "id": 14, "method": "tools/call",
+     "params": {"name": "get_availability", "arguments": {"strat": "2026-12-01"}}},
 ]
 
 env = dict(os.environ, SMCP_FAKE_DIARY="1")
@@ -73,7 +81,7 @@ except Exception as e:
     check("stdout is pure JSON-RPC", False, str(e)); msgs = []
 
 by_id = {m.get("id"): m for m in msgs}
-check("notification drew no reply", len(msgs) == 10, f"got {len(msgs)} replies for 10 ids")
+check("notification drew no reply", len(msgs) == 14, f"got {len(msgs)} replies for 14 ids")
 
 init = by_id.get(1, {}).get("result", {})
 check("initialize handshake", init.get("protocolVersion") == "2025-06-18"
@@ -107,6 +115,12 @@ for rid, tool in [(9, "get_availability"), (10, "find_free_days")]:
     far = by_id.get(rid, {}).get("result", {})
     check(f"{tool} refuses a start beyond the horizon",
           far.get("isError") is True and "structuredContent" not in far, json.dumps(far)[:120])
+
+for rid, what in [(11, "an impossible date"), (12, "a numeric start"),
+                  (13, "a fractional day count"), (14, "a misspelt argument")]:
+    refused = by_id.get(rid, {}).get("result", {})
+    check(f"refuses {what}",
+          refused.get("isError") is True and "structuredContent" not in refused, json.dumps(refused)[:120])
 
 check("unknown tool rejected", "error" in by_id.get(7, {}) or by_id[7]["result"].get("isError"))
 check("unknown method rejected", "error" in by_id.get(8, {}))
