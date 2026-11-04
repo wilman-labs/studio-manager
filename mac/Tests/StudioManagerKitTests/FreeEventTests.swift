@@ -3,7 +3,7 @@ import XCTest
 
 /// Events marked Free in Calendar.app.
 ///
-/// A VAT return is a deadline sitting on a day, not a day spent working on it,
+/// A tax deadline is something sitting on a day, not a day spent working on it,
 /// and it lives on the bookings calendar where everything otherwise blocks
 /// unconditionally. Free is excluded from deciding a status on every tier.
 final class FreeEventTests: XCTestCase {
@@ -27,24 +27,24 @@ final class FreeEventTests: XCTestCase {
 
     /// A deadline on the bookings calendar reported as Free, a delivery at
     /// 15:00 and an evening out at 19:30.
-    func testVATReturnDayIsAvailable() {
-        let vat = StudioEvent(title: "VAT return", tier: .confirmed,
+    func testTaxDeadlineDayIsAvailable() {
+        let deadline = StudioEvent(title: "Tax deadline", tier: .confirmed,
                               start: mon, end: mon, isAllDay: true, busyState: .free)
-        let ocado = StudioEvent(title: "DO Ocado order", tier: .personal,
+        let groceries = StudioEvent(title: "Order groceries", tier: .personal,
                                 start: d(2026, 10, 5, 15), end: d(2026, 10, 5, 15, 30))
-        let film = StudioEvent(title: "MFC", tier: .personal,
+        let film = StudioEvent(title: "Film club", tier: .personal,
                                start: d(2026, 10, 5, 19, 30), end: d(2026, 10, 5, 22))
 
-        let result = day([vat, ocado, film])
+        let result = day([deadline, groceries, film])
         XCTAssertTrue(result.kind.isAvailable, "a tax deadline is not a booking")
         XCTAssertEqual(result.clientLabel, "Available")
-        XCTAssertEqual(result.kind, .availableWithNote(["DO Ocado order", "MFC"]))
+        XCTAssertEqual(result.kind, .availableWithNote(["Order groceries", "Film club"]))
     }
 
     func testTheFreeEventStillAppearsInTheNotes() {
-        let vat = StudioEvent(title: "VAT return", tier: .confirmed,
+        let deadline = StudioEvent(title: "Tax deadline", tier: .confirmed,
                               start: mon, end: mon, isAllDay: true, busyState: .free)
-        XCTAssertTrue(day([vat]).note.contains("Confirmed: VAT return"),
+        XCTAssertTrue(day([deadline]).note.contains("Confirmed: Tax deadline"),
                       "excluded from the status, not hidden")
     }
 
@@ -90,22 +90,22 @@ final class FreeEventTests: XCTestCase {
     }
 }
 
-/// What happens to the VAT return depending on which calendar it is moved to,
+/// What happens to the tax deadline depending on which calendar it is moved to,
 /// and what a client would be told in each case.
 extension FreeEventTests {
-    private func vat(_ tier: CalendarTier, _ state: EventBusyState) -> StudioEvent {
-        StudioEvent(title: "VAT return", tier: tier,
+    private func deadline(_ tier: CalendarTier, _ state: EventBusyState) -> StudioEvent {
+        StudioEvent(title: "Tax deadline", tier: tier,
                     start: mon, end: mon, isAllDay: true, busyState: state)
     }
 
     func testOnSecondOptionWhileFreeTheClientIsToldAvailable() {
-        XCTAssertEqual(day([vat(.secondOption, .free)]).clientLabel, "Available")
+        XCTAssertEqual(day([deadline(.secondOption, .free)]).clientLabel, "Available")
     }
 
     /// The hazard. If that free flag ever became busy, after an edit or a
     /// resync, the day would tell a client it is pencilled for another job.
     func testOnSecondOptionIfItEverReadsBusyTheClientIsToldItIsPencilled() {
-        let result = day([vat(.secondOption, .busy)])
+        let result = day([deadline(.secondOption, .busy)])
         XCTAssertEqual(result.clientLabel, "Available (2nd optioned)")
         XCTAssertEqual(result.kind, .secondOption)
     }
@@ -114,9 +114,9 @@ extension FreeEventTests {
     /// whatever Show As says.
     func testOnPersonalTheClientIsToldAvailableEitherWay() {
         for state in [EventBusyState.free, .busy, .unspecified] {
-            let result = day([vat(.personal, state)])
+            let result = day([deadline(.personal, state)])
             XCTAssertEqual(result.clientLabel, "Available", "broke with \(state.rawValue)")
-            XCTAssertTrue(result.note.contains("VAT return"), "still visible to you")
+            XCTAssertTrue(result.note.contains("Tax deadline"), "still visible to you")
         }
     }
 }

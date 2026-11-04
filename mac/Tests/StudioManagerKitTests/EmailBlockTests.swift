@@ -83,7 +83,7 @@ final class EmailBlockTests: XCTestCase {
     /// The notes section is grouped the same way, so the two halves line up.
     func testNotesAreGroupedByWeekToo() throws {
         let events = [
-            StudioEvent(title: "Vogue editorial", tier: .confirmed,
+            StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
                         start: d(2026, 11, 3, 9), end: d(2026, 11, 3, 18)),
             StudioEvent(title: "Agency hold", tier: .firstOption,
                         start: d(2026, 11, 10, 9), end: d(2026, 11, 10, 18)),
@@ -92,19 +92,19 @@ final class EmailBlockTests: XCTestCase {
             EmailBlock.build(days: days(from: d(2026, 11, 2), to: d(2026, 11, 13), events: events),
                              calendar: cal))
         let notes = try XCTUnwrap(block.components(separatedBy: EmailBlock.notesHeading + "\n").last)
-        XCTAssertEqual(notes, "Tue 3 Nov: Confirmed: Vogue editorial\n\nTue 10 Nov: 1st option: Agency hold")
+        XCTAssertEqual(notes, "Tue 3 Nov: Confirmed: Fabrikam editorial\n\nTue 10 Nov: 1st option: Agency hold")
     }
 
     /// The notes are split off by the heading, not by a blank line, so the new
     /// breaks can't bleed into the client half.
     func testClientOnlyStillStripsNotesWithWeekBreaksPresent() throws {
-        let events = [StudioEvent(title: "Vogue editorial", tier: .confirmed,
+        let events = [StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
                                   start: d(2026, 11, 3, 9), end: d(2026, 11, 3, 18))]
         let rows = days(from: d(2026, 11, 2), to: d(2026, 11, 13), events: events)
         let client = try XCTUnwrap(EmailBlock.clientOnly(days: rows, calendar: cal))
 
         XCTAssertFalse(client.contains(EmailBlock.notesHeading))
-        XCTAssertFalse(client.contains("Vogue"), "a job name must not reach the client")
+        XCTAssertFalse(client.contains("Fabrikam"), "a job name must not reach the client")
         XCTAssertEqual(client.components(separatedBy: "\n\n").count, 2, "two weeks")
     }
 }
@@ -113,14 +113,14 @@ final class EmailBlockTests: XCTestCase {
 extension EmailBlockTests {
     private func mixedWeek() -> [DayAvailability] {
         let events = [
-            StudioEvent(title: "Vogue editorial", tier: .confirmed,
+            StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
                         start: d(2026, 11, 2, 9), end: d(2026, 11, 2, 18)),
             StudioEvent(title: "Agency hold", tier: .firstOption,
                         start: d(2026, 11, 3, 9), end: d(2026, 11, 3, 18)),
             StudioEvent(title: "Catalogue pencil", tier: .secondOption,
                         start: d(2026, 11, 4, 9), end: d(2026, 11, 4, 18)),
             // Blocks Thursday, and must be indistinguishable from a booking.
-            StudioEvent(title: "Italy", tier: .personal,
+            StudioEvent(title: "Trip", tier: .personal,
                         start: d(2026, 11, 5, 7), end: d(2026, 11, 5, 20)),
         ]
         return days(from: d(2026, 11, 2), to: d(2026, 11, 6), events: events)
@@ -170,7 +170,7 @@ extension EmailBlockTests {
     func testTheMarkersDoNotDisturbTheNotesSplit() throws {
         let client = try XCTUnwrap(EmailBlock.clientOnly(days: mixedWeek(), calendar: cal))
         XCTAssertFalse(client.contains(EmailBlock.notesHeading))
-        XCTAssertFalse(client.contains("Vogue"), "a job name must not reach the client")
-        XCTAssertFalse(client.contains("Italy"), "nor a personal plan")
+        XCTAssertFalse(client.contains("Fabrikam"), "a job name must not reach the client")
+        XCTAssertFalse(client.contains("Trip"), "nor a personal plan")
     }
 }

@@ -23,11 +23,11 @@ enum SyntheticDiary {
         }
 
         return FakeEventSource(events: [
-            StudioEvent(title: "Vogue editorial", tier: .confirmed, start: at(0, 9), end: at(0, 18)),
-            StudioEvent(title: "Burberry hold", tier: .firstOption, start: at(1, 9), end: at(1, 18)),
-            StudioEvent(title: "Tescos GSP", tier: .secondOption, start: at(2, 9), end: at(2, 18)),
-            StudioEvent(title: "Kitty & Ruth Wedding", tier: .personal, start: at(3, 7), end: at(4, 20)),
-            StudioEvent(title: "Deelys bday", tier: .personal, start: day(5), end: day(5), isAllDay: true),
+            StudioEvent(title: "Fabrikam editorial", tier: .confirmed, start: at(0, 9), end: at(0, 18)),
+            StudioEvent(title: "Contoso hold", tier: .firstOption, start: at(1, 9), end: at(1, 18)),
+            StudioEvent(title: "Northwind catalogue", tier: .secondOption, start: at(2, 9), end: at(2, 18)),
+            StudioEvent(title: "Alex & Jude Reunion", tier: .personal, start: at(3, 7), end: at(4, 20)),
+            StudioEvent(title: "Robins bday", tier: .personal, start: day(5), end: day(5), isAllDay: true),
         ])
     }
 }

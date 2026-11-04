@@ -68,7 +68,7 @@ extension StudioEvent {
         if isAllDay {
             // An all-day entry carries no time information at all, so reading
             // it as a full-day commitment treats the least informative entries
-            // as the most restrictive. A bin-day reminder is not a reason to
+            // as the most restrictive. A routine reminder is not a reason to
             // turn work down. Length is what separates a marker from a trip.
             return dayCount(in: calendar) >= rules.allDayBlockMinimumDays
         }

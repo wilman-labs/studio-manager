@@ -76,9 +76,9 @@ final class AvailabilityTests: XCTestCase {
     // MARK: - Personal blocking
 
     func testSingleDayAllDayEventDoesNotBlock() {
-        // A bin-day reminder or a birthday. It pertains to the day, it doesn't
+        // A routine reminder or a birthday. It pertains to the day, it doesn't
         // consume it, and it is not a reason to turn work down.
-        let e = event("Black binday", .personal, thu, thu, allDay: true)
+        let e = event("Recycling out", .personal, thu, thu, allDay: true)
         XCTAssertFalse(e.blocksWorkingDay(thu, rules: .default, calendar: cal))
     }
 
@@ -123,7 +123,7 @@ final class AvailabilityTests: XCTestCase {
     func testConfirmedBeatsSecondOption() {
         let day = engine().days(from: thu, through: thu, events: [
             event("Maybe job", .secondOption, d(2026, 9, 24, 9), d(2026, 9, 24, 17)),
-            event("Vogue shoot", .confirmed, d(2026, 9, 24, 9), d(2026, 9, 24, 17)),
+            event("Fabrikam shoot", .confirmed, d(2026, 9, 24, 9), d(2026, 9, 24, 17)),
         ])[0]
         XCTAssertEqual(day.kind, .confirmed)
         XCTAssertEqual(day.gridLabel, "Unavailable (Confirmed)")
@@ -210,16 +210,16 @@ final class AvailabilityTests: XCTestCase {
         XCTAssertEqual(days.map(\.kind), [.confirmed, .confirmed, .confirmed, .available])
     }
 
-    func testWeddingWeekendBlocksTheWorkingDaysButNotTheFridayItStartsOn() {
+    func testLongWeekendBlocksTheWorkingDaysButNotTheFridayItStartsOn() {
         // The documented headline case: Fri 17:00 to Tue 18:00.
-        let wedding = event("Wedding", .personal, d(2026, 9, 25, 17), d(2026, 9, 29, 18))
-        let days = engine(includeWeekends: true).days(from: fri, through: nextTue, events: [wedding])
+        let weekend = event("Long weekend", .personal, d(2026, 9, 25, 17), d(2026, 9, 29, 18))
+        let days = engine(includeWeekends: true).days(from: fri, through: nextTue, events: [weekend])
 
         XCTAssertEqual(days.map(\.date), [fri, sat, sun, nextMon, nextTue])
-        XCTAssertEqual(days[0].kind, .availableWithNote(["Wedding"]),
+        XCTAssertEqual(days[0].kind, .availableWithNote(["Long weekend"]),
                        "Friday only loses its evening, so it stays available")
         for day in days.dropFirst() {
-            XCTAssertEqual(day.kind, .personalBlock(["Wedding"]), "\(day.date) should be blocked")
+            XCTAssertEqual(day.kind, .personalBlock(["Long weekend"]), "\(day.date) should be blocked")
         }
     }
 
@@ -243,16 +243,16 @@ final class AvailabilityTests: XCTestCase {
 
     func testEmailBlockHidesJobNamesButKeepsThemInNotes() throws {
         let days = engine().days(from: thu, through: fri, events: [
-            event("Vogue shoot", .confirmed, d(2026, 9, 24, 9), d(2026, 9, 24, 17))
+            event("Fabrikam shoot", .confirmed, d(2026, 9, 24, 9), d(2026, 9, 24, 17))
         ])
         let block = try XCTUnwrap(EmailBlock.build(days: days, calendar: cal))
         let clientPart = try XCTUnwrap(block.components(separatedBy: "\n\n").first)
 
         XCTAssertEqual(clientPart,
                        "\u{1F534} Thu 24 Sep: Unavailable\n\u{1F7E2} Fri 25 Sep: Available")
-        XCTAssertFalse(clientPart.contains("Vogue shoot"), "job name must not reach the client")
+        XCTAssertFalse(clientPart.contains("Fabrikam shoot"), "job name must not reach the client")
         XCTAssertTrue(block.contains("Notes (your reference only):"))
-        XCTAssertTrue(block.contains("Thu 24 Sep: Confirmed: Vogue shoot"))
+        XCTAssertTrue(block.contains("Thu 24 Sep: Confirmed: Fabrikam shoot"))
     }
 
     func testClientOnlyDropsTheNotesSection() throws {

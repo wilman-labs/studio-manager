@@ -10,7 +10,7 @@ public struct AvailabilityRules: Equatable, Sendable {
     /// How many days an all-day personal event must span before it blocks.
     ///
     /// An all-day entry means something pertains to that day, not that it
-    /// consumes it, so a single-day one is nearly always a marker: bin day, a
+    /// consumes it, so a single-day one is nearly always a marker: a reminder, a
     /// birthday, a deadline. A multi-day one is a trip or a holiday and
     /// genuinely takes the days out. Set to 1 to make every all-day event
     /// block, which is what this did before.

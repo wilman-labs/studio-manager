@@ -19,11 +19,11 @@ final class AvailabilityServiceTests: XCTestCase {
 
     private var diary: [StudioEvent] {
         [
-            StudioEvent(title: "Vogue editorial", tier: .confirmed,
+            StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
                         start: d(2026, 11, 4, 9), end: d(2026, 11, 4, 18)),
-            StudioEvent(title: "Burberry hold", tier: .firstOption,
+            StudioEvent(title: "Contoso hold", tier: .firstOption,
                         start: d(2026, 11, 5, 9), end: d(2026, 11, 5, 18)),
-            StudioEvent(title: "Tescos GSP", tier: .secondOption,
+            StudioEvent(title: "Northwind catalogue", tier: .secondOption,
                         start: d(2026, 11, 6, 9), end: d(2026, 11, 6, 18)),
         ]
     }
@@ -109,7 +109,7 @@ final class AvailabilityServiceTests: XCTestCase {
         XCTAssertEqual(days.map(\.status),
                        ["Unavailable", "Unavailable (1st optioned)", "Available (2nd optioned)"])
         let json = try XCTUnwrap(String(data: JSONEncoder().encode(days), encoding: .utf8))
-        for secret in ["Vogue", "Burberry", "Tescos"] {
+        for secret in ["Fabrikam", "Contoso", "Northwind"] {
             XCTAssertFalse(json.contains(secret), "\(secret) escaped: \(json)")
         }
     }

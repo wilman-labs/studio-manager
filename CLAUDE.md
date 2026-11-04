@@ -101,7 +101,7 @@ leaves Friday available.
 An **all-day** personal event blocks only when it spans
 `allDayBlockMinimumDays` (2) or more days. An all-day entry carries no time
 information: it says something pertains to that day, not that it consumes it.
-Treating every one as a commitment had a fortnightly bin-day reminder turning
+Treating every one as a commitment had a routine reminder turning
 away work. The cost: a real single-day commitment entered as all-day reads as a
 note, so give those a time.
 

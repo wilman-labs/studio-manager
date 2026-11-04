@@ -19,7 +19,7 @@ final class ZeroDurationTaskTests: XCTestCase {
 
     private func task(_ tier: CalendarTier) -> StudioEvent {
         // 15:00 to 15:00, inside working hours but occupying none of them.
-        StudioEvent(title: "VAT return", tier: tier,
+        StudioEvent(title: "Tax deadline", tier: tier,
                     start: d(2026, 10, 5, 15), end: d(2026, 10, 5, 15))
     }
 
@@ -31,7 +31,7 @@ final class ZeroDurationTaskTests: XCTestCase {
     func testOnPersonalAZeroDurationTaskIsOnlyANote() {
         // Nothing of the working day is taken, so the 4-hour rule can't fire.
         XCTAssertFalse(task(.personal).blocksWorkingDay(mon, rules: .default, calendar: cal))
-        XCTAssertEqual(day([task(.personal)]).kind, .availableWithNote(["VAT return"]))
+        XCTAssertEqual(day([task(.personal)]).kind, .availableWithNote(["Tax deadline"]))
         XCTAssertEqual(day([task(.personal)]).clientLabel, "Available")
     }
 
@@ -56,7 +56,7 @@ final class ZeroDurationTaskTests: XCTestCase {
     func testAQuarterlyTaskCostsFourDaysAYearOnTheWrongTier() {
         let quarters = [d(2026, 10, 5), d(2027, 1, 5), d(2027, 4, 5), d(2027, 7, 5)]
         let blocked = quarters.filter { q in
-            let t = StudioEvent(title: "VAT return", tier: .confirmed,
+            let t = StudioEvent(title: "Tax deadline", tier: .confirmed,
                                 start: cal.date(bySettingHour: 15, minute: 0, second: 0, of: q)!,
                                 end: cal.date(bySettingHour: 15, minute: 0, second: 0, of: q)!)
             return !AvailabilityEngine(rules: .default, calendar: cal)

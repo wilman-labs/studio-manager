@@ -22,22 +22,22 @@ final class PublicAvailabilityTests: XCTestCase {
     /// Every tier, every status, each with a title that must never escape.
     private var sensitiveDiary: [StudioEvent] {
         [
-            StudioEvent(title: "Vogue editorial", tier: .confirmed,
+            StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
                         start: d(2026, 10, 5, 9), end: d(2026, 10, 5, 18)),
-            StudioEvent(title: "Burberry hold", tier: .firstOption,
+            StudioEvent(title: "Contoso hold", tier: .firstOption,
                         start: d(2026, 10, 6, 9), end: d(2026, 10, 6, 18)),
-            StudioEvent(title: "Tescos GSP", tier: .secondOption,
+            StudioEvent(title: "Northwind catalogue", tier: .secondOption,
                         start: d(2026, 10, 7, 9), end: d(2026, 10, 7, 18)),
-            StudioEvent(title: "Kitty & Ruth Wedding", tier: .personal,
+            StudioEvent(title: "Alex & Jude Reunion", tier: .personal,
                         start: d(2026, 10, 8, 7), end: d(2026, 10, 9, 20)),
-            StudioEvent(title: "Deelys bday", tier: .personal,
+            StudioEvent(title: "Robins bday", tier: .personal,
                         start: d(2026, 10, 9), end: d(2026, 10, 9), isAllDay: true),
         ]
     }
 
     private var secrets: [String] {
-        ["Vogue", "Burberry", "Tescos", "GSP", "Kitty", "Ruth", "Wedding",
-         "Deely", "editorial", "hold", "bday"]
+        ["Fabrikam", "Contoso", "Northwind", "catalogue", "Alex", "Jude", "Reunion",
+         "Robin", "editorial", "hold", "bday"]
     }
 
     private func projected() -> [PublicDay] {
@@ -62,12 +62,12 @@ final class PublicAvailabilityTests: XCTestCase {
         // type hasn't grown one.
         let day = AvailabilityEngine(rules: .default, calendar: cal)
             .days(from: mon, through: mon, events: sensitiveDiary)[0]
-        XCTAssertTrue(day.note.contains("Vogue editorial"), "the note does hold it")
+        XCTAssertTrue(day.note.contains("Fabrikam editorial"), "the note does hold it")
         XCTAssertTrue(day.gridLabel.contains("Confirmed"), "the grid label does too")
 
         let json = try XCTUnwrap(String(data: JSONEncoder().encode(day.publicProjection(calendar: cal)),
                                         encoding: .utf8))
-        XCTAssertFalse(json.contains("Vogue"))
+        XCTAssertFalse(json.contains("Fabrikam"))
         XCTAssertEqual(Set(try XCTUnwrap(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(day.publicProjection(calendar: cal)))
                 as? [String: Any]).keys),

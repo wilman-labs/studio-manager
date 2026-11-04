@@ -70,7 +70,7 @@ public struct AvailabilityEngine {
 
     private func resolve(day: Date, entries: [Entry]) -> DayAvailability {
         // Real events first, reminders after. All-day entries start at
-        // midnight, so sorting purely by time put bin day and birthdays ahead
+        // midnight, so sorting purely by time put reminders and birthdays ahead
         // of the trip that actually took the day out. Within each group, the
         // order the day happens in.
         let ordered = entries.sorted {

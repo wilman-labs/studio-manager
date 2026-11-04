@@ -30,8 +30,8 @@ else:
 
 print(f"testing {BIN}\n")
 
-SECRETS = ["Vogue", "Burberry", "Tescos", "GSP", "Kitty", "Ruth",
-           "Wedding", "Deely", "editorial", "bday"]
+SECRETS = ["Fabrikam", "Contoso", "Northwind", "catalogue", "Alex", "Jude",
+           "Reunion", "Robin", "editorial", "bday"]
 
 REQUESTS = [
     {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},

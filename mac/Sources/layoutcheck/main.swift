@@ -72,7 +72,7 @@ func run() -> Int32 {
     }
 
     let events = [
-        StudioEvent(title: "Vogue editorial", tier: .confirmed,
+        StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
                     start: cal.date(bySettingHour: 9, minute: 0, second: 0, of: today)!,
                     end: cal.date(bySettingHour: 18, minute: 0, second: 0, of: today)!),
         StudioEvent(title: "Dentist", tier: .personal,
