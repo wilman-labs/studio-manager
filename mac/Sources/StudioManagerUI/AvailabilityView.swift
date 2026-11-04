@@ -4,12 +4,7 @@ import StudioManagerKit
 public struct AvailabilityView: View {
     @EnvironmentObject private var model: AppModel
 
-    private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "EEE d MMM"
-        return f
-    }()
+    private static let dayFormatter = DayAvailability.dayFormatter()
 
     public init() {}
 
@@ -46,10 +41,9 @@ public struct AvailabilityView: View {
                         }
                     }
                 }
-                // Fills whatever is left between header and footer. Safe to
-                // be open-ended now the panel itself is a fixed size: the
-                // ScrollView is offered a definite height, which is what it
-                // needs in order not to collapse.
+                // Fills whatever is left between header and footer. The panel
+                // is a fixed size, so the ScrollView is offered a definite
+                // height, which it needs in order not to collapse.
                 .frame(maxHeight: .infinity)
                 .scrollIndicators(.visible)
             }
@@ -146,8 +140,7 @@ struct DayRow: View {
                     .foregroundStyle(day.kind.isAvailable ? .primary : .secondary)
                 if !day.note.isEmpty {
                     // No line limit. Truncating here hid the event that
-                    // actually blocked the day behind an ellipsis, which led
-                    // to the wrong event being blamed twice.
+                    // actually blocked the day behind an ellipsis.
                     Text(day.note)
                         .font(.caption2)
                         .foregroundStyle(.secondary)

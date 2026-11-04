@@ -1,0 +1,160 @@
+import XCTest
+@testable import StudioManagerKit
+
+/// What the MCP server can answer. This logic used to live in the server's own
+/// executable, where only the stdio harness could reach it.
+final class AvailabilityServiceTests: XCTestCase {
+    private let cal: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/London")!
+        return c
+    }()
+
+    private func d(_ y: Int, _ m: Int, _ day: Int, _ h: Int = 0) -> Date {
+        cal.date(from: DateComponents(year: y, month: m, day: day, hour: h))!
+    }
+
+    /// Wednesday 4 November 2026, mid-morning.
+    private var now: Date { d(2026, 11, 4, 10) }
+
+    private var diary: [StudioEvent] {
+        [
+            StudioEvent(title: "Vogue editorial", tier: .confirmed,
+                        start: d(2026, 11, 4, 9), end: d(2026, 11, 4, 18)),
+            StudioEvent(title: "Burberry hold", tier: .firstOption,
+                        start: d(2026, 11, 5, 9), end: d(2026, 11, 5, 18)),
+            StudioEvent(title: "Tescos GSP", tier: .secondOption,
+                        start: d(2026, 11, 6, 9), end: d(2026, 11, 6, 18)),
+        ]
+    }
+
+    private func service(events: [StudioEvent]? = nil) -> AvailabilityService {
+        let source = FakeEventSource(events: events ?? diary)
+        return AvailabilityService(calendar: cal, now: { [now] in now }, makeSource: { source })
+    }
+
+    // MARK: - Range handling
+
+    func testDefaultsToStartingToday() throws {
+        let days = try service().days(fromISO: nil, days: 3, includeWeekends: false)
+        XCTAssertEqual(days.map(\.date), ["2026-11-04", "2026-11-05", "2026-11-06"])
+    }
+
+    func testAPastStartIsClampedToToday() throws {
+        // A stale "Available" reads as a current one.
+        let days = try service().days(fromISO: "2020-01-01", days: 1, includeWeekends: false)
+        XCTAssertEqual(days.map(\.date), ["2026-11-04"])
+    }
+
+    func testOneRequestCoversAtMostTheHorizon() throws {
+        let days = try service(events: []).days(fromISO: nil, days: 9999, includeWeekends: true)
+        XCTAssertEqual(days.count, PublicAvailability.maximumHorizonDays)
+    }
+
+    func testAskingForNoDaysStillCoversOne() throws {
+        let days = try service().days(fromISO: nil, days: 0, includeWeekends: false)
+        XCTAssertEqual(days.count, 1)
+    }
+
+    func testAMalformedDateIsRefusedBeforeTheCalendarsAreTouched() {
+        var sourceWasMade = false
+        let service = AvailabilityService(calendar: cal, now: { [now] in now }, makeSource: {
+            sourceWasMade = true
+            return FakeEventSource(events: [])
+        })
+        XCTAssertThrowsError(try service.days(fromISO: "not-a-date", days: 1, includeWeekends: false)) {
+            XCTAssertEqual($0 as? AvailabilityService.Failure, .badDate("not-a-date"))
+        }
+        XCTAssertFalse(sourceWasMade)
+    }
+
+    // MARK: - What comes back
+
+    func testStatusesCarryNoDiaryContent() throws {
+        let days = try service().days(fromISO: nil, days: 3, includeWeekends: false)
+        XCTAssertEqual(days.map(\.status),
+                       ["Unavailable", "Unavailable (1st optioned)", "Available (2nd optioned)"])
+        let json = try XCTUnwrap(String(data: JSONEncoder().encode(days), encoding: .utf8))
+        for secret in ["Vogue", "Burberry", "Tescos"] {
+            XCTAssertFalse(json.contains(secret), "\(secret) escaped: \(json)")
+        }
+    }
+
+    func testFreeDaysSkipsWhatCannotBeBooked() throws {
+        let days = try service().freeDays(count: 2, fromISO: nil, includeWeekends: false)
+        // Wed is booked and Thu is held. Fri is 2nd optioned, still bookable.
+        XCTAssertEqual(days.map(\.date), ["2026-11-06", "2026-11-09"])
+        XCTAssertEqual(days.first?.status, "Available (2nd optioned)")
+    }
+
+    func testFreeDaysHonoursItsCeiling() throws {
+        let days = try service(events: []).freeDays(count: 999, fromISO: nil, includeWeekends: false)
+        XCTAssertEqual(days.count, AvailabilityService.maximumFreeDays)
+    }
+
+    func testARefusalFromTheSourceReachesTheCaller() {
+        let service = AvailabilityService(calendar: cal, now: { [now] in now }, makeSource: {
+            throw AvailabilityService.Failure.noCalendarAccess
+        })
+        XCTAssertThrowsError(try service.freeDays(count: 1, fromISO: nil, includeWeekends: false)) {
+            XCTAssertEqual($0 as? AvailabilityService.Failure, .noCalendarAccess)
+        }
+    }
+
+    // MARK: - Refusing an incomplete mapping
+
+    private func ref(_ id: String, _ title: String) -> CalendarRef {
+        CalendarRef(id: id, title: title, sourceTitle: "iCloud", isSubscribed: true)
+    }
+
+    private var fullMapping: TierMapping {
+        var m = TierMapping()
+        m.assign(ref("c", "Bookings"), to: .confirmed)
+        m.assign(ref("1", "First"), to: .firstOption)
+        m.assign(ref("2", "Second"), to: .secondOption)
+        m.assign(ref("p", "Private Diary"), to: .personal)
+        return m
+    }
+
+    private var allCalendars: [CalendarRef] {
+        [ref("c", "Bookings"), ref("1", "First"), ref("2", "Second"), ref("p", "Private Diary")]
+    }
+
+    func testACompleteMappingIsAccepted() throws {
+        let (mapping, resolved) = fullMapping.resolve(against: allCalendars)
+        XCTAssertNoThrow(try AvailabilityService.requireComplete(mapping, resolved))
+    }
+
+    func testAnUnmappedTierIsRefused() {
+        var m = fullMapping
+        m.unassign(identifier: "2")
+        let (mapping, resolved) = m.resolve(against: allCalendars)
+        XCTAssertThrowsError(try AvailabilityService.requireComplete(mapping, resolved)) {
+            XCTAssertEqual($0 as? AvailabilityService.Failure, .notConfigured([.secondOption]))
+        }
+    }
+
+    func testAMissingCalendarIsRefusedWithoutNamingIt() {
+        let (mapping, resolved) = fullMapping.resolve(against: allCalendars.filter { $0.id != "p" })
+        XCTAssertThrowsError(try AvailabilityService.requireComplete(mapping, resolved)) { error in
+            XCTAssertEqual(error as? AvailabilityService.Failure, .mappingBroken(missing: 1))
+            XCTAssertFalse(error.localizedDescription.contains("Private Diary"),
+                           "this message reaches the caller")
+        }
+    }
+
+    func testAHealedCalendarDoesNotBlockAnAnswer() throws {
+        // Same title, new identifier: it still reads the right calendar.
+        let moved = allCalendars.map { $0.id == "p" ? ref("p2", "Private Diary") : $0 }
+        let (mapping, resolved) = fullMapping.resolve(against: moved)
+        XCTAssertEqual(resolved.healed.count, 1)
+        XCTAssertNoThrow(try AvailabilityService.requireComplete(mapping, resolved))
+    }
+
+    // MARK: - Date parsing
+
+    func testDateParsingRefusesWhatIsNotADate() {
+        XCTAssertEqual(PublicAvailability.date(fromISO: "2026-11-04", calendar: cal), d(2026, 11, 4))
+        XCTAssertNil(PublicAvailability.date(fromISO: "not-a-date", calendar: cal))
+    }
+}

@@ -1,7 +1,7 @@
 import Foundation
 
-/// The four buckets a calendar can feed. Ported from the Python
-/// `CALENDARS` / `PRIORITY_ORDER` tables so the rules stay identical.
+/// The four buckets a calendar can feed. Priority between them is settled in
+/// `AvailabilityEngine`.
 public enum CalendarTier: String, CaseIterable, Codable, Sendable {
     case confirmed
     case firstOption
@@ -37,9 +37,4 @@ public enum CalendarTier: String, CaseIterable, Codable, Sendable {
             return "Your own diary. Only takes a day out if it spans days or fills most of one."
         }
     }
-
-    /// Highest priority first. Plain `.personal` is absent on purpose: it only
-    /// adds a note unless it qualifies as a block, which is decided per day
-    /// rather than per tier. Matches Python's PRIORITY_ORDER.
-    public static let priorityOrder: [CalendarTier] = [.confirmed, .firstOption, .secondOption]
 }

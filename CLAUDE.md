@@ -2,94 +2,80 @@
 
 macOS menu bar app that answers "when am I free?" about David's photography
 studio calendar. Reads the calendars subscribed in Calendar.app through
-EventKit, works out availability in Swift, and surfaces it three ways: the
-menu bar panel, a copy-for-email block, and a local MCP server.
+EventKit, works out availability in Swift, and surfaces it three ways: the menu
+bar panel, a copy-for-email block, and a local MCP server.
 
-Everything lives in `mac/`. Build and install with `./make_app.sh install`.
+Everything lives in `mac/`.
+
+```
+swift test                  # the suite, synthetic events only
+./test_mcp.py               # the MCP server over real stdio, synthetic diary
+./make_app.sh               # build, bundle and verify into build/
+./make_app.sh install       # the same, then copy to /Applications
+.build/debug/layoutcheck [--png <dir>]
+```
 
 ## Ground rules
 
-- **Never access David's calendars directly.** Test with synthetic events
-  built in code: `FakeCalendarSource`, `FakeEventSource`, `SMCP_FAKE_DIARY=1`.
-  Don't run the `smctl` commands that read real calendars (`calendars`, `map`,
-  `unmap`, `show`, `availability`, `audit`). Write and build them, let David
-  run them.
-- **Dates, weekdays and statuses are computed in code, never by a model.**
-  This was the fix for the original bug, where a model paired dates with the
-  wrong weekdays. It is also why the MCP server hands a caller the weekday
-  alongside each date rather than letting it work one out.
+- **Never read David's calendars yourself.** Test with synthetic events built
+  in code: `FakeCalendarSource`, `FakeEventSource`, `SMCP_FAKE_DIARY=1`. Calling
+  the MCP tools reads the real calendar through the public projection, so do
+  that only when David asks.
+- **Dates, weekdays and statuses are computed in code, never by a model.** This
+  was the fix for the original bug, where a model paired dates with the wrong
+  weekdays. It is also why the MCP server hands a caller the weekday alongside
+  each date.
 - David prefers terse, direct replies. No em dashes.
 - **A test that has never failed proves nothing.** Break the thing on purpose
-  and watch the test catch it. Three checks in this project passed against
-  known-broken code before being fixed or deleted: the MCP privacy harness
-  (testing a stale binary), the panel size assertion (clamped by the frame it
-  was measuring), and the layout collapse check (not reproducible offscreen).
+  and watch the test catch it. Three checks here passed against known-broken
+  code before being fixed or deleted: the MCP privacy harness (testing a stale
+  binary), a panel size assertion (clamped by the frame it was measuring) and a
+  layout collapse check (not reproducible offscreen).
 
-## History
+## Layout
 
-Started as a Python CLI, `studio_manager.py`: fetched webcal feeds, computed
-availability, then asked a local LLM through LM Studio to phrase the answer.
-Retired in November 2026 once the app replaced every part of it. The code is
-in git history.
+- `StudioManagerKit`: everything testable. Rules, labels, mapping, the read
+  pipeline, the MCP service, the EventKit adapters.
+- `StudioManagerUI`: SwiftUI panels and `AppModel`.
+- `StudioManagerApp`: the `@main` entry point, nothing else.
+- `smcp`: the MCP server. JSON-RPC over stdio, plus the synthetic diary.
+- `layoutcheck`: renders panels offscreen.
+- `tools/make_icon.swift`: draws the app icon.
 
-What carried over, and why it is the way it is:
+## The read pipeline
 
-- **The availability rules**, ported to Swift with the Python's
-  synthetic-event tests as the specification.
-- **No model computes anything.** The original bug was a model pairing dates
-  with the wrong weekdays. The fix moved all of it into code and handed the
-  model a finished grid; the app drops the model from the default path
-  altogether.
-- **The copy-for-email block was never the model's job**, which is why it kept
-  working on the days the model didn't.
+There is one path from events to days, so the panel and the MCP server cannot
+disagree:
 
-What the move to EventKit deleted outright: feed fetching, `.env` credentials,
-iCal parsing, recurrence expansion and timezone conversion, since the OS does
-all of it. The GUI deleted the natural-language query-windowing layer, and
-both of that layer's bugs went with it.
+```
+mapping -> TierMappingStore.reconcile -> EventSource -> AvailabilityReader
+        -> AvailabilityEngine -> [DayAvailability]
+                                   |-> panel and EmailBlock
+                                   |-> publicProjection -> PublicDay -> MCP
+```
 
-**`.env` is now unused.** It still holds live webcal URLs, which are bearer
-credentials: anyone holding one can read that whole calendar. Worth deleting,
-but David does that himself.
+The two callers deliberately differ on one point. With a mapped calendar
+missing, the panel warns and still answers; the server refuses
+(`AvailabilityService.requireComplete`).
 
-## macOS app (`mac/`)
+## Availability rules
 
-Swift package. This is the whole project now. Reads calendars through
-**EventKit** (whatever is subscribed in Calendar.app) rather than fetching
-webcal URLs.
-
-- `StudioManagerKit` — library. Tiers, calendar refs, tier mapping, EventKit
-  source, and the availability rules (`AvailabilityEngine`, `DayAvailability`,
-  `EmailBlock`).
-- `smctl` — terminal harness for setup, not the shipping app.
-- `swift test` runs the suite. `swift run smctl demo` exercises the mapping
-  against fake calendars and needs no calendar permission.
-
-Tier mapping is stored in UserDefaults suite `com.davidwilman.studio-manager`,
-keyed by identifier with the calendar title kept as a fallback: a subscription
-removed and re-added in Calendar.app comes back with a new identifier, and
-without the fallback the tier silently empties and a booked day reads as free.
-Ambiguous titles are reported rather than guessed.
-
-Known tradeoff: EventKit reads whatever Calendar.app last synced.
-There is no public API to force-refresh a subscribed calendar and no exposed
-last-refreshed timestamp, so the original CLI's "abort rather than
-answer with gaps" guarantee can't be reproduced exactly. Decision was to accept it and rely on
-Calendar.app's refresh interval.
-
-### Availability rules in Swift
-
-Ported from the Python, with the Python's synthetic-event tests translated to
-XCTest. Those tests are the specification: change a rule and change them
-together.
-
-`StudioEvent.daySpan` treats an end as exclusive only when it lands exactly on
-midnight. That single rule covers both conventions at once: iCal's exclusive
-DTEND and EventKit's habit of reporting an all-day end as 23:59:59 on the last
-covered day. Neither needs special-casing.
+`AvailabilityEngine` settles every day. Its tests are the specification: change
+a rule and change them together.
 
 Priority, highest first: confirmed > 1st option > personal block > 2nd option >
 plain personal note.
+
+| Situation | `gridLabel` | `clientLabel` | Marker | Panel dot |
+|---|---|---|---|---|
+| Confirmed job | Unavailable (Confirmed) | Unavailable | red | red |
+| 1st option | Unavailable (1st optioned) | Unavailable (1st optioned) | orange | orange |
+| Personal block | Unavailable (Personal: name) | Unavailable | red | purple |
+| 2nd option | Available (2nd optioned) | Available (2nd optioned) | yellow | yellow |
+| Short personal event | Available (Note: name) | Available | green | green |
+| Nothing | Available | Available | green | green |
+
+Working days are Monday to Friday; weekends appear only when asked for.
 
 A **timed** personal event blocks a day when it takes up `personalBlockHours`
 (4) or more of 09:00-18:00, judged per day, so a trip leaving Friday evening
@@ -98,186 +84,171 @@ leaves Friday available.
 An **all-day** personal event blocks only when it spans
 `allDayBlockMinimumDays` (2) or more days. An all-day entry carries no time
 information: it says something pertains to that day, not that it consumes it.
-Treating every one as a full-day commitment made the least informative entries
-the most restrictive, so a fortnightly bin-day reminder was turning away work
-every other Friday. Length is what separates a marker (bin day, a birthday, a
-deadline) from a trip or a holiday. Set the threshold to 1 to restore the old
-behaviour.
+Treating every one as a commitment had a fortnightly bin-day reminder turning
+away work. The cost: a real single-day commitment entered as all-day reads as a
+note, so give those a time.
 
-An event whose Show As is **Free** never decides a status, on any tier. It
-still appears in the notes. This is how a VAT return sitting on the bookings
-calendar stops reading as a booking.
+An event reported as **Free** never decides a status, on any tier. It still
+appears in the notes. Busy, tentative, unavailable and unset all count as
+commitments, because over-blocking is the safer error.
 
-Caveat worth knowing: Calendar.app does not expose a Show As control for
-all-day events, so David cannot set this himself. Whether an event reports
-free or busy is decided by the calendar it lives on, and it varies across his
-accounts: the VAT return reports free while bin day and birthdays report busy.
-So Free is a signal to respect where it appears, not a lever to rely on.
-Putting an event on the right calendar is the part he controls.
+What has actually been observed about Show As: across 30 days of David's
+diary, every personal all-day event reported busy and one all-day event on the
+bookings calendar reported free (since deleted). Calendar.app showed no Show As
+control on the two all-day events looked at. Why they differ was never
+established, so treat Free as a signal to respect, not a lever David can use.
 
-`DayAvailability.kind` is the structured answer the UI colours by.
-`gridLabel` and `clientLabel` keep the exact wording of the original output;
-`clientLabel` discloses options on purpose but never a job name or a personal
-plan.
+`StudioEvent.daySpan` treats an end as exclusive only when it lands exactly on
+midnight, which handles an exclusive all-day end and a 23:59:59 one alike.
 
-### The copy-for-email block
+`gridLabel` has no shipping caller today. It stays because it is what a model
+would be handed if a question box returns.
 
-`EmailBlock` builds it from calendar data, never from a model. Two halves: the
-client list, then "Notes (your reference only)" with what is actually on each
-day.
+## The copy-for-email block
 
-Weeks are separated by a blank line in both halves, grouped Monday-start via
-`DateRangePreset.startOfWeek` rather than `Calendar.firstWeekday`, which would
-put a Sunday at the top of its own group under some region settings.
+`EmailBlock` has two halves: the client list, then "Notes (your reference
+only)" with what is actually on each day. The panel's "Copy for email" takes the
+client list alone; "Copy with notes" takes both.
 
-Each client line carries a traffic light from `DayAvailability.clientMarker`:
-green available, yellow 2nd optioned, orange 1st optioned, red unavailable. A
-confirmed job and a personal block share red deliberately, since both read
-"Unavailable" and the colour must not hint which it was. The notes half is
-unmarked: it is for David, not for a client scanning for free days.
+Weeks are separated by a blank line in both halves, Monday-start. Client lines
+carry a traffic light from `clientMarker`. A confirmed job and a personal block
+share red deliberately: both read "Unavailable", and the colour must not hint
+which it was. The panel's purple is for David only. The notes half is unmarked.
 
-`clientOnly` splits the halves on the notes heading rather than on a blank
-line, so the week breaks cannot bleed notes into the client half.
+`clientOnly` splits on the notes heading, not on a blank line, so week breaks
+cannot bleed notes into the client half.
 
-### The app itself
+## Date ranges
 
-`./make_app.sh` assembles `mac/build/Studio Manager.app` from the SwiftPM
-build and ad-hoc signs it. The signature matters: without a stable one macOS
-treats each rebuild as a new app and re-asks for calendar access every time.
-`swift build` alone produces a bare binary, which can't be a menu bar app
-because `LSUIElement` and the calendar usage string live in the Info.plist.
+`DateRangePreset`. Weeks start Monday, computed from the weekday number rather
+than `Calendar.firstWeekday`, which follows the Mac's region.
 
-Menu bar only, no Dock icon. `MenuBarExtra` with `.menuBarExtraStyle(.window)`.
-The mapping screen shows itself until every tier has a calendar behind it,
-since an unmapped tier reads exactly like a free day.
+"Next 2 weeks" and "Next 4 weeks" run from today and end on a Sunday. This week
+counts as one of them only on a Monday or Tuesday; from Wednesday on, that many
+whole weeks are added after it.
 
-### The icon
+## Tier mapping
 
-Drawn in code by `tools/make_icon.swift`, not stored as artwork, so there is
-nothing binary in the repo to keep in sync and it regenerates at any size. A
-rounded square with a vertical gradient and a six-blade aperture: a disc with
-a hexagonal opening, with each hexagon edge continued past its vertex to the
-rim. That continuation is what gives an iris its spiral; blades drawn as
-separate wedges read as a star instead, which was the first attempt.
+Stored in UserDefaults suite `io.w-labs.studio-manager.shared`, so the app and
+the server read the same mapping. Deliberately not the bundle identifier.
 
-`make_app.sh` regenerates it only when the script changes, since compiling it
-takes longer than the rest of the build, writes `build/icon-preview.png` for a
-look, and keeps `build/StudioManager.iconset` so the individual sizes can be
-checked. Worth checking at 16 and 32: an icon that only works at 512 is easy
-to ship by accident.
+Bindings keep the identifier and the title. A subscription removed and re-added
+in Calendar.app can come back with a new identifier; without the title the tier
+would empty silently and a booked day would read as free. A unique title match
+is healed and saved. A duplicated title is reported as missing, not guessed.
 
-**The panel is a fixed size** (`RootView.panelWidth` / `panelHeight`, 340x480).
-A MenuBarExtra window grows to fit its content but will not shrink back, so
-sizing to content left it stuck at the height of the tallest range shown, with
-a dead region under the footer. A constant size has nothing to shrink, and the
-panel stops jumping as the range changes. Lists fill the space between header
-and footer and scroll inside it, which also means a ScrollView now gets a
-definite height and no longer collapses.
+`TierMappingStore.shared` adopts the pre-rename suite
+(`com.davidwilman.studio-manager.shared`) on a first load that finds nothing.
+Only `shared` wires that in, so tests and `layoutcheck` never touch the real
+mapping.
 
-Range presets live in `DateRangePreset` in the Kit rather than in the UI, so
-they're tested. Weeks start Monday, computed from the weekday number rather
-than `Calendar.firstWeekday`, which follows the Mac's region and would start
-the week on Sunday for some locales.
+## The app
 
-Bundle identifiers are `io.w-labs.studio-manager` (plus `.smcp` and
-`.smctl`), from the w-labs.io domain. Copyright reads
+`./make_app.sh` assembles `build/Studio Manager.app`, with the MCP server bundled
+at `Contents/MacOS/smcp`, and refuses to finish if `test_mcp.py` fails against
+that exact helper. Menu bar only, no Dock icon.
+
+Bundle identifiers are `io.w-labs.studio-manager` and `.smcp`. Copyright reads
 "Copyright 2026 Wilman Laboratories Ltd".
 
-The shared UserDefaults suite is `io.w-labs.studio-manager.shared`,
-deliberately not the bundle identifier: `UserDefaults(suiteName:)` rejects a
-suite named after the app's own bundle id.
+**Signing is ad-hoc**, and the designated requirement is a hash of the code. So
+it is not a stable identity: macOS can treat any rebuild that changes the code
+as a new program, which can mean a fresh calendar prompt. A Developer ID would
+give a stable one. Gatekeeper rejects this build on other Macs.
 
-`TierMappingStore.shared` migrates from the pre-rename suite
-(`com.davidwilman.studio-manager.shared`) on a first load that finds nothing,
-and writes through so it happens once. Only `shared` wires the legacy suite:
-a plain `init` leaves it nil, so tests never read what is really on the
-machine. The migration never overwrites an existing mapping.
+**The panel is a fixed size** (`RootView.panelWidth` / `panelHeight`, 340x480).
+A MenuBarExtra window was seen growing to fit its content and not shrinking
+back, which left a dead region under the footer. Lists fill the space between
+header and footer and scroll inside it.
 
-MCP tool descriptions keep David's name on purpose: an agent answering an
-enquiry about him naming him is accurate. Worth revisiting if the server ever
-goes beyond this machine.
+The icon is drawn in code, so nothing binary lives in the repo. It regenerates
+only when `tools/make_icon.swift` changes. An aperture is a disc with a
+hexagonal opening, with each hexagon edge continued past its vertex to the rim;
+blades drawn as separate wedges read as a star.
 
-## MCP server (`mac/Sources/smcp`)
+EventKit reads whatever Calendar.app last synced. There is no public API to
+force a refresh of a subscribed calendar and no last-refreshed timestamp, so
+"Calendars updated" means when the app last read them, not when the feed last
+synced. Decision was to accept that and rely on Calendar.app's refresh interval.
 
-Local stdio MCP server exposing availability to an MCP client such as Claude
-Desktop. Read-only. No network, no port, no auth: it is launched by the client
-and speaks JSON-RPC over stdin/stdout.
+## MCP server
 
-**It ships inside the app**, as a helper at
-`Studio Manager.app/Contents/MacOS/smcp`. One artifact to install, one path to
-point a client at. `./make_app.sh` builds both and prints the config snippet;
-`./make_app.sh install` copies to `/Applications`, which is where the MCP path
-should point, since a path into the repo's build directory is one
-`git clean` or repo move away from breaking.
+Local, read-only, stdio. No network, no port, no auth: the client launches it.
+Tools are `get_availability(start, days, include_weekends)` and
+`find_free_days(count, start, include_weekends)`, named so a future `hold_day`
+sits beside them. Tool descriptions name David on purpose: an agent answering an
+enquiry about him naming him is accurate. Revisit if this leaves the machine.
 
-The helper keeps its own bundle identifier and its own embedded Info.plist, so
-it prompts for calendar access as "smcp" with its own usage string rather than
-inheriting the app's. Signed ad-hoc before the bundle is sealed around it.
+Point a client at `/Applications/Studio Manager.app/Contents/MacOS/smcp`.
+**Merge** that into a client config rather than replacing the file.
 
-`make_mcp.sh` now just defers to `make_app.sh`. Each build clears any old
-loose `build/smcp`: leaving one means a config still pointing at it keeps
-working while quietly going stale, and a loud failure is better.
-
-Tools: `get_availability(start, days, include_weekends)` and
-`find_free_days(count, start, include_weekends)`. Both read-only. Named so a
-future `hold_day` sits beside them rather than replacing one.
+After changing `smcp` or the Kit, run `./make_app.sh install` and restart the
+client. The installed copy goes stale with no symptom otherwise.
 
 ### The privacy boundary
 
-**`PublicDay` is the only thing that leaves the machine.** It carries date,
-weekday, client-safe status and a coarse available flag, and holds no
-reference to the events behind a day, so there is no field through which a job
-name or a personal plan could leak. The restriction is structural, not a
-convention: to leak a title you would have to add a property to that type
-first. `PublicAvailabilityTests` builds a deliberately sensitive diary and
-asserts none of its titles survive the projection, including a check that
-`PublicDay` has not grown a field.
+**`PublicDay` is the only thing that leaves.** Date, weekday, client-safe status
+and a coarse available flag, with no reference to the events behind a day. To
+leak a title you would have to add a property to that type first, and
+`PublicAvailabilityTests` fails if its field set grows.
 
-Option status *is* disclosed, matching the email wording: a caller sees
-"Available (2nd optioned)" and "Unavailable (1st optioned)". That was a
-deliberate choice, not an oversight. A confirmed job and a personal block both
-read as a plain "Unavailable".
-
-Horizon capped at `PublicAvailability.maximumHorizonDays` (90). Requests for
-past dates are clamped to today, since a stale "Available" reads as a current
-one. The server refuses rather than answering if a tier is unmapped or a
-mapped calendar has gone missing, because an empty tier looks exactly like a
-free day.
-
-Worth remembering: availability leaks shape even without any titles. Five
-consecutive unavailable weekdays reads as "away", not "busy".
+Option status is disclosed on purpose, matching the email wording. Availability
+still leaks shape without any titles: five unavailable weekdays reads as "away".
 
 ### Testing it
 
-`SMCP_FAKE_DIARY=1` makes the server answer from a synthetic diary of
-deliberately sensitive titles instead of EventKit, so the whole path can be
-exercised without touching a real calendar. It announces itself on stderr; an
-answer from it must never be mistaken for a real one.
+`SMCP_FAKE_DIARY=1` answers from `SyntheticDiary`, announced on stderr, without
+touching EventKit or asking for calendar access. `./test_mcp.py` drives the real
+binary over stdio. With no argument it builds a fresh debug binary first (`swift
+build --show-bin-path` only prints a path, which once had the harness testing a
+stale binary); give it a path to test a specific one.
 
-`./test_mcp.py` drives the real binary over stdio and checks the handshake,
-both tools, the error paths and, above all, that none of those titles appear
-anywhere in what the server writes. It was verified by injecting a real leak
-(projecting `gridLabel` instead of `clientLabel`) and confirming it fails:
-a privacy test that has never failed proves nothing.
+`layoutcheck` measures the inner screens. It cannot reproduce MenuBarExtra's
+sizing, so it cannot clear a layout for the menu bar: use `--png` to look at a
+panel, and open the real app to be sure.
 
-The same habit removed a check from `layoutcheck`. It asserted the panel was
-always 340x480, but `RootView`'s fixed frame clamps whatever `fittingSize`
-reports, so it came back 340x480 even with a child demanding 900. It could not
-fail, so it went. Panel sizing needs eyes on the real menu bar.
+## Known issues
 
-`layoutcheck --png <dir>` renders the panels to PNGs instead of measuring
-them, which is the only way to see crowding, clipping or an overlap. The size
-checks cannot, and this project has shipped all three.
+Found in the November 2026 review and left unfixed pending David's say-so.
+"Confirmed" means reproduced; the rest come from reading the code.
 
-Note `swift build --show-bin-path` only prints a path, it does not build. The
-harness builds explicitly first, having initially been caught testing a stale
-binary and passing against code that leaked.
+1. A calendar removed while the app runs reads as free with no warning, until a
+   manual refresh: `EKEventStoreChanged` calls `refresh()` but not
+   `loadCalendars()`, and `EventKitEventSource` drops an unknown calendar.
+2. "Copy for email" still works with a mapped calendar missing, so it can tell a
+   client a booked day is available. The server refuses in the same state.
+3. Confirmed: the 90-day cap limits one request, not how far ahead. A `start`
+   of 2030-01-07 gets an answer about 2030.
+4. The panel only re-reads on a calendar change, a range change or a manual
+   refresh, so it can show yesterday's range. "Calendars updated" has no date.
+5. Confirmed: `2027-02-31` is answered as 3 March instead of refused.
+6. Confirmed: wrong-typed arguments fall back silently. A numeric `start` answers
+   about today; `days: 2.5` answers as the default 14.
+7. Healing by title can adopt a different calendar that shares the name, and the
+   "re-matched" banner only shows until the next refresh.
+8. Two calendars with the same name look identical in the chooser.
+9. "Reload calendars" doesn't refresh, so problems and days stay stale until the
+   next refresh.
+10. `refresh()` clears `errorText`, wiping a calendar-load error straight away.
+11. Access granted later in System Settings may not be noticed until relaunch.
+12. Malformed JSON is logged and ignored rather than answered with a parse error.
+13. Confirmed: a first call waiting on the permission prompt can time out the client.
+14. Versions are unmanaged: `smcp` says 0.1.0, the app 0.3.0.
 
-`./make_app.sh` runs the harness against the helper it has just bundled and
-refuses to ship if anything fails. Pass a path to `test_mcp.py` to check a
-specific binary; with no argument it builds a fresh debug one.
+## Open threads
 
-Still worth watching for: the installed copy in `/Applications` goes stale
-whenever the sources change, and nothing looks wrong when it does. Rerun
-`./make_app.sh install` after any change to `smcp` or the Kit, and restart
-Claude Desktop.
+- Remote access: HTTP transport, a busy-only `.ics` feed, a launchd agent, then
+  Tailscale private. Planned, not started. Whether Claude's connectors can reach
+  a tailnet address needs checking first.
+- `hold_day`, a write tool for the MCP server.
+- Distribution: Developer ID and notarisation. Shelved.
+- A question box in the app. Undecided.
+
+## History
+
+Started as a Python CLI, `studio_manager.py`, that fetched webcal feeds and asked
+a local LLM to phrase the answer. Retired in November 2026 along with its setup
+harness `smctl`; both are in git history.
+
+**`.env` at the repo root is unused** but still holds live webcal URLs, which are
+bearer credentials. It is gitignored. David deletes it himself.

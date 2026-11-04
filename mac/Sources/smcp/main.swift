@@ -1,4 +1,6 @@
+import EventKit
 import Foundation
+import StudioManagerKit
 
 // MCP server for Studio Manager, speaking JSON-RPC over stdio.
 //
@@ -6,9 +8,26 @@ import Foundation
 // answers only whether a day is free. See PublicDay for why the diary itself
 // has no route out.
 
-let server = Server()
+let store = EKEventStore()
+let server: Server
+if SyntheticDiary.isEnabled {
+    server = Server(service: AvailabilityService(makeSource: { SyntheticDiary.source() }),
+                    prepare: {})
+} else {
+    server = Server(
+        service: AvailabilityService(makeSource: {
+            try EventKitEventSource.forAnswering(store: store, mappingStore: .shared)
+        }),
+        prepare: {
+            if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
+                _ = try? await EventKitCalendarSource(store: store).requestAccess()
+            }
+        }
+    )
+}
+
 JSONRPC.log("started, \(Server.protocolVersion)")
-if ProcessInfo.processInfo.environment["SMCP_FAKE_DIARY"] == "1" {
+if SyntheticDiary.isEnabled {
     JSONRPC.log("*** SMCP_FAKE_DIARY=1: answers are synthetic, not from any real calendar ***")
 }
 

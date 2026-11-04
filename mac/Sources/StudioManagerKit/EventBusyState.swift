@@ -2,16 +2,15 @@ import Foundation
 
 /// An event's own Busy/Free setting, as EventKit reports it.
 ///
-/// Carried on `StudioEvent` but not yet consulted by the rules. Whether it can
-/// separate a real commitment from a bin-day reminder depends on what the
-/// calendars actually report, which `smctl audit` exists to find out.
-public enum EventBusyState: String, Sendable, CaseIterable {
+/// An event marked Free never decides a day's status, on any tier. Every other
+/// state counts as a commitment.
+public enum EventBusyState: String, Sendable {
     case busy
     case free
     case tentative
     case unavailable
     /// EventKit's `.notSupported`, which is also what a new event starts as.
-    /// Treated as busy wherever it matters: over-blocking is the safer error,
+    /// Treated as busy: over-blocking is the safer error,
     /// since the alternative is telling a client you're free when you aren't.
     case unspecified
 

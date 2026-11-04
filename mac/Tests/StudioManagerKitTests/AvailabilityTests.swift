@@ -1,8 +1,8 @@
 import XCTest
 @testable import StudioManagerKit
 
-/// Ported from the Python synthetic-event tests. They encode the rules, so
-/// they are the specification the Swift port has to satisfy.
+/// Started as a port of the original Python tests. They encode the rules, so
+/// they are the specification.
 final class AvailabilityTests: XCTestCase {
 
     // Fixed zone and locale so a DST boundary or a Mac's region setting can't
@@ -278,15 +278,5 @@ final class AvailabilityTests: XCTestCase {
         let days = engine().days(from: d(2026, 10, 1), through: d(2026, 10, 1), events: [])
         let block = try XCTUnwrap(EmailBlock.build(days: days, calendar: cal))
         XCTAssertEqual(block, "\u{1F7E2} Thu 1 Oct: Available")
-    }
-
-    // MARK: - Lookahead
-
-    func testLookaheadCoversNinetyDaysOfWorkingDays() {
-        let days = engine().days(from: mon, events: [])
-        XCTAssertEqual(days.count, 65,
-                       "90 days from a Monday is 12 whole weeks (60 weekdays) plus Mon-Sat (5)")
-        XCTAssertEqual(days.first?.date, mon)
-        XCTAssertTrue(days.allSatisfy { !engine().isWeekend($0.date) })
     }
 }

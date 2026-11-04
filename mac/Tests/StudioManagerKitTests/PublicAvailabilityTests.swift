@@ -104,8 +104,4 @@ final class PublicAvailabilityTests: XCTestCase {
         XCTAssertEqual(projected().map(\.date),
                        ["2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09"])
     }
-
-    func testHorizonIsCapped() {
-        XCTAssertEqual(PublicAvailability.maximumHorizonDays, 90)
-    }
 }

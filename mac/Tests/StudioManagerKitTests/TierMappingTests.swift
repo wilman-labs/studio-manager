@@ -23,7 +23,7 @@ final class TierMappingTests: XCTestCase {
     }
 
     func testSeveralCalendarsCanFeedOneTier() {
-        // This is what the comma-separated CAL_ lines did in the Python .env.
+        // Two personal calendars both feeding Personal, for example.
         var m = TierMapping()
         m.assign(ref("p1", "Personal"), to: .personal)
         m.assign(ref("p2", "Family"), to: .personal)
@@ -161,22 +161,66 @@ final class TierMappingTests: XCTestCase {
         let source = FakeCalendarSource(refs: [], error: CalendarAccessError.denied)
         XCTAssertThrowsError(try source.calendars())
     }
-
-    func testPriorityOrderMatchesPythonRules() {
-        // Confirmed > 1st > 2nd, with plain personal absent because it only
-        // adds a note unless it qualifies as a block (decided per day).
-        XCTAssertEqual(CalendarTier.priorityOrder, [.confirmed, .firstOption, .secondOption])
-        XCTAssertFalse(CalendarTier.priorityOrder.contains(.personal))
-    }
 }
 
 extension TierMappingTests {
     func testSharedSuiteIsNotTheAppBundleIdentifier() {
         // UserDefaults(suiteName:) rejects a suite named after the app's own
         // bundle identifier, which would silently drop the app back to
-        // .standard while the CLI kept writing to the real suite.
+        // .standard while the MCP server kept writing to the real suite.
         XCTAssertNotEqual(TierMappingStore.suiteName, "io.w-labs.studio-manager")
         XCTAssertNotNil(UserDefaults(suiteName: TierMappingStore.suiteName))
+    }
+
+    // MARK: - Removing a calendar that has gone
+
+    func testABindingForACalendarThatNoLongerExistsCanBeRemoved() {
+        // There is no CalendarRef to pass for a deleted calendar. Without
+        // removal by identifier it stays mapped for good, and the MCP server
+        // refuses to answer until it goes.
+        var m = TierMapping()
+        m.assign(ref("gone", "Deleted Calendar"), to: .personal)
+        m.assign(ref("kept", "Family"), to: .personal)
+
+        m.unassign(identifier: "gone")
+
+        XCTAssertEqual(m[.personal].map(\.identifier), ["kept"])
+        let (_, result) = m.resolve(against: [ref("kept", "Family")])
+        XCTAssertTrue(result.missing.isEmpty)
+    }
+
+    // MARK: - Reconciling
+
+    func testReconcileSavesARepairSoItOnlyHappensOnce() throws {
+        let (defaults, name) = try temporarySuite()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = TierMappingStore(defaults: defaults)
+
+        var mapping = TierMapping()
+        mapping.assign(ref("old-id", "Confirmed Bookings"), to: .confirmed)
+        store.save(mapping)
+
+        let live = ref("new-id", "Confirmed Bookings")
+        let (repaired, result) = store.reconcile(mapping, against: [live])
+        XCTAssertEqual(result.healed.map(\.title), ["Confirmed Bookings"])
+        XCTAssertEqual(store.load(), repaired, "the repair should be on disk")
+
+        let (_, second) = store.reconcile(store.load(), against: [live])
+        XCTAssertTrue(second.healed.isEmpty, "nothing left to heal the second time")
+    }
+
+    func testReconcileWritesNothingWhenNothingChanged() throws {
+        let (defaults, name) = try temporarySuite()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = TierMappingStore(defaults: defaults)
+
+        var mapping = TierMapping()
+        let live = ref("a", "Confirmed Bookings")
+        mapping.assign(live, to: .confirmed)
+
+        _ = store.reconcile(mapping, against: [live])
+        XCTAssertNil(defaults.data(forKey: TierMappingStore.defaultsKey),
+                     "an unchanged mapping has no reason to be saved")
     }
 
     // MARK: - Surviving the rename to the W-Labs identifiers

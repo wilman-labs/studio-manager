@@ -25,8 +25,8 @@ final class FreeEventTests: XCTestCase {
             .days(from: mon, through: mon, events: events)[0]
     }
 
-    /// The real Monday 5 October: a quarterly VAT deadline on the bookings
-    /// calendar, an Ocado delivery at 15:00 and a film night at 19:30.
+    /// A deadline on the bookings calendar reported as Free, a delivery at
+    /// 15:00 and an evening out at 19:30.
     func testVATReturnDayIsAvailable() {
         let vat = StudioEvent(title: "VAT return", tier: .confirmed,
                               start: mon, end: mon, isAllDay: true, busyState: .free)

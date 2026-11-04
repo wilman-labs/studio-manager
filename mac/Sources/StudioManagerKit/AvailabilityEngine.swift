@@ -14,13 +14,8 @@ public struct AvailabilityEngine {
         self.calendar = calendar
     }
 
-    /// One entry per working day from `start`, for `rules.lookaheadDays` days.
-    public func days(from start: Date, events: [StudioEvent]) -> [DayAvailability] {
-        let first = calendar.startOfDay(for: start)
-        let last = calendar.date(byAdding: .day, value: rules.lookaheadDays - 1, to: first) ?? first
-        return days(from: first, through: last, events: events)
-    }
-
+    /// One entry per day in the range, inclusive, leaving out weekends unless
+    /// the rules include them.
     public func days(from start: Date, through end: Date, events: [StudioEvent]) -> [DayAvailability] {
         let first = calendar.startOfDay(for: start)
         let last = calendar.startOfDay(for: end)
@@ -38,9 +33,9 @@ public struct AvailabilityEngine {
         return result
     }
 
-    public func isWeekend(_ day: Date) -> Bool {
-        let weekday = calendar.component(.weekday, from: day)
-        return weekday == calendar.firstWeekdayOfWeekend || weekday == calendar.secondWeekdayOfWeekend
+    func isWeekend(_ day: Date) -> Bool {
+        let weekday = calendar.component(.weekday, from: day)  // Sun = 1, Sat = 7
+        return weekday == 1 || weekday == 7
     }
 
     // MARK: - Internals
@@ -54,7 +49,7 @@ public struct AvailabilityEngine {
     }
 
     /// Spreads every event across each day it covers. A multi-day job or a
-    /// wedding weekend has to occupy all of its days, not just the one it
+    /// trip has to occupy all of its days, not just the one it
     /// starts on, or the middle days read as free.
     private func index(_ events: [StudioEvent], from first: Date, through last: Date) -> [Date: [Entry]] {
         var byDay: [Date: [Entry]] = [:]
@@ -113,9 +108,4 @@ public struct AvailabilityEngine {
 
         return DayAvailability(date: day, kind: kind, events: events)
     }
-}
-
-private extension Calendar {
-    var firstWeekdayOfWeekend: Int { 7 }  // Saturday
-    var secondWeekdayOfWeekend: Int { 1 } // Sunday
 }

@@ -1,10 +1,9 @@
 import XCTest
 @testable import StudioManagerKit
 
-/// Task feeds put zero-duration events in the calendar: the real VAT return
-/// comes from a Capsule Tasks subscription as 15:00-15:00, repeating
-/// quarterly. Whether one of those costs a working day depends entirely on
-/// which tier its calendar is mapped to.
+/// Task feeds put zero-duration events in a calendar, for example 15:00-15:00.
+/// No task feed is mapped today. If one ever is, whether its events cost a
+/// working day depends entirely on which tier it is mapped to.
 final class ZeroDurationTaskTests: XCTestCase {
     private let cal: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -21,8 +20,7 @@ final class ZeroDurationTaskTests: XCTestCase {
     private func task(_ tier: CalendarTier) -> StudioEvent {
         // 15:00 to 15:00, inside working hours but occupying none of them.
         StudioEvent(title: "VAT return", tier: tier,
-                    start: d(2026, 10, 5, 15), end: d(2026, 10, 5, 15),
-                    calendarTitle: "Capsule Tasks")
+                    start: d(2026, 10, 5, 15), end: d(2026, 10, 5, 15))
     }
 
     private func day(_ events: [StudioEvent]) -> DayAvailability {

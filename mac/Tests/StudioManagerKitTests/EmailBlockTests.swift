@@ -1,8 +1,8 @@
 import XCTest
 @testable import StudioManagerKit
 
-/// A blank line between weeks in the copied block.
-final class EmailBlockWeekBreakTests: XCTestCase {
+/// The shape of the copied block: week breaks and traffic lights.
+final class EmailBlockTests: XCTestCase {
     /// Deliberately Sunday-first, to prove the grouping doesn't follow the
     /// Mac's region: a Sunday must stay with the week it ends, not start one.
     private let cal: Calendar = {
@@ -20,8 +20,10 @@ final class EmailBlockWeekBreakTests: XCTestCase {
     /// Week grouping is about structure, so the traffic lights are stripped
     /// before comparing. Their own behaviour is covered further down.
     private func unmarked(_ text: String) -> String {
-        EmailBlock.markers.reduce(text) { $0.replacingOccurrences(of: $1 + " ", with: "") }
+        markers.reduce(text) { $0.replacingOccurrences(of: $1 + " ", with: "") }
     }
+
+    private var markers: [String] { ["\u{1F7E2}", "\u{1F7E1}", "\u{1F7E0}", "\u{1F534}"] }
 
     private func days(from: Date, to: Date, events: [StudioEvent] = [],
                       weekends: Bool = false) -> [DayAvailability] {
@@ -108,7 +110,7 @@ final class EmailBlockWeekBreakTests: XCTestCase {
 }
 
 /// The traffic lights on the client list.
-extension EmailBlockWeekBreakTests {
+extension EmailBlockTests {
     private func mixedWeek() -> [DayAvailability] {
         let events = [
             StudioEvent(title: "Vogue editorial", tier: .confirmed,
@@ -152,14 +154,14 @@ extension EmailBlockWeekBreakTests {
     func testEveryClientLineCarriesALight() throws {
         let block = try XCTUnwrap(EmailBlock.clientOnly(days: mixedWeek(), calendar: cal))
         for line in block.components(separatedBy: "\n") where !line.isEmpty {
-            XCTAssertTrue(EmailBlock.markers.contains { line.hasPrefix($0) }, "unmarked: \(line)")
+            XCTAssertTrue(markers.contains { line.hasPrefix($0) }, "unmarked: \(line)")
         }
     }
 
     func testTheNotesSectionIsNotMarked() throws {
         let block = try XCTUnwrap(EmailBlock.build(days: mixedWeek(), calendar: cal))
         let notes = try XCTUnwrap(block.components(separatedBy: EmailBlock.notesHeading + "\n").last)
-        for marker in EmailBlock.markers {
+        for marker in markers {
             XCTAssertFalse(notes.contains(marker),
                            "the notes are for David, not a client scanning for free days")
         }

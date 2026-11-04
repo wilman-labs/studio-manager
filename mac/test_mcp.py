@@ -11,8 +11,8 @@ import json, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 if len(sys.argv) > 1:
-    # Test a specific binary, so make_mcp.sh can check the one it just
-    # deployed rather than a debug build that happens to be nearby.
+    # Test a specific binary, so make_app.sh can check the one it just
+    # bundled rather than a debug build that happens to be nearby.
     BIN = os.path.abspath(sys.argv[1])
     if not os.path.exists(BIN):
         sys.exit(f"no binary at {BIN}")

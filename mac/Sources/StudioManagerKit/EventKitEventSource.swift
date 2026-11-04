@@ -3,28 +3,19 @@ import EventKit
 
 /// Pulls events from EventKit and tags each with the tier its calendar feeds.
 ///
-/// `events(matching:)` expands recurring events itself, which is the whole
-/// `recurring_ical_events` dependency gone, and hands back real `Date`s already
-/// in the local zone, which is the timezone conversion gone too.
+/// `events(matching:)` expands recurring events itself and hands back real
+/// `Date`s, so there is no recurrence or timezone handling to do here.
 public final class EventKitEventSource: EventSource {
     private let store: EKEventStore
     private let tiersByCalendarID: [String: CalendarTier]
 
-    public init(store: EKEventStore = EKEventStore(), resolved: ResolvedMapping) {
+    public init(store: EKEventStore, resolved: ResolvedMapping) {
         self.store = store
         var lookup: [String: CalendarTier] = [:]
         for (tier, ids) in resolved.identifiers {
             for id in ids { lookup[id] = tier }
         }
         self.tiersByCalendarID = lookup
-    }
-
-    /// Tiers that resolved to no calendar at all. An empty tier reads as
-    /// "nothing on", so the caller should warn rather than answer.
-    public var emptyTiers: [CalendarTier] {
-        CalendarTier.allCases.filter { tier in
-            !tiersByCalendarID.values.contains(tier)
-        }
     }
 
     public func events(from: Date, to: Date) throws -> [StudioEvent] {
@@ -46,9 +37,7 @@ public final class EventKitEventSource: EventSource {
                 start: start,
                 end: end,
                 isAllDay: ek.isAllDay,
-                busyState: Self.busyState(ek.availability),
-                calendarTitle: ek.calendar.title,
-                isRecurring: ek.hasRecurrenceRules
+                busyState: Self.busyState(ek.availability)
             )
         }
     }
@@ -67,11 +56,18 @@ extension EventKitEventSource {
     }
 }
 
-/// Synthetic events, for exercising the rules without a calendar.
-public struct FakeEventSource: EventSource {
-    public var events: [StudioEvent]
-    public init(events: [StudioEvent]) { self.events = events }
-    public func events(from: Date, to: Date) throws -> [StudioEvent] {
-        events.filter { $0.end >= from && $0.start <= to }
+extension EventKitEventSource {
+    /// A source for answering someone else, which refuses rather than answers
+    /// if access is missing or the mapping is incomplete. Any repair the
+    /// mapping needs is saved on the way through.
+    public static func forAnswering(store: EKEventStore,
+                                    mappingStore: TierMappingStore) throws -> EventKitEventSource {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+            throw AvailabilityService.Failure.noCalendarAccess
+        }
+        let available = (try? EventKitCalendarSource(store: store).calendars()) ?? []
+        let (mapping, resolved) = mappingStore.reconcile(mappingStore.load(), against: available)
+        try AvailabilityService.requireComplete(mapping, resolved)
+        return EventKitEventSource(store: store, resolved: resolved)
     }
 }

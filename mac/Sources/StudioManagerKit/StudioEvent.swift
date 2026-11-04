@@ -2,36 +2,25 @@ import Foundation
 
 /// An event, reduced to what availability depends on.
 ///
-/// Deliberately not an `EKEvent`, for the same reason the Python rules were
-/// tested against events built in code: the rules can then be exercised
-/// exhaustively without reading anyone's real calendar.
+/// Deliberately not an `EKEvent`, so the rules can be exercised exhaustively
+/// with events built in code, without reading anyone's real calendar.
 public struct StudioEvent: Hashable, Sendable {
     public var title: String
     public var tier: CalendarTier
     public var start: Date
     public var end: Date
     public var isAllDay: Bool
-    /// The event's own Busy/Free setting. Recorded but not yet acted on.
+    /// The event's own Busy/Free setting. Free never decides a day's status.
     public var busyState: EventBusyState
-    /// Which calendar it came from. Several calendars feed one tier, so the
-    /// tier alone doesn't say where an event originated.
-    public var calendarTitle: String
-    /// Part of a repeating series. A recurring all-day entry is nearly always
-    /// a marker (bin day, a birthday) rather than something that occupies the
-    /// day. Recorded for the audit; not yet consulted by the rules.
-    public var isRecurring: Bool
 
     public init(title: String, tier: CalendarTier, start: Date, end: Date,
-                isAllDay: Bool = false, busyState: EventBusyState = .unspecified,
-                calendarTitle: String = "", isRecurring: Bool = false) {
+                isAllDay: Bool = false, busyState: EventBusyState = .unspecified) {
         self.title = title
         self.tier = tier
         self.start = start
         self.end = end
         self.isAllDay = isAllDay
         self.busyState = busyState
-        self.calendarTitle = calendarTitle
-        self.isRecurring = isRecurring
     }
 }
 
@@ -61,21 +50,19 @@ extension StudioEvent {
         return (first, max(first, last))
     }
 
-    /// Whether a personal event should make `day` unavailable rather than just
-    /// leave a note: it's all-day, or it eats at least `blockHours` of the
-    /// working day. A wedding running Fri 17:00 to Tue 18:00 leaves Friday
-    /// available with a note and blocks the rest.
     /// Number of days this event covers, inclusive.
     public func dayCount(in calendar: Calendar) -> Int {
         let span = daySpan(in: calendar)
         return (calendar.dateComponents([.day], from: span.first, to: span.last).day ?? 0) + 1
     }
 
+    /// Whether a personal event should make `day` unavailable rather than just
+    /// leave a note. A timed event blocks when it takes up at least
+    /// `personalBlockHours` of that working day, so a trip leaving Friday at
+    /// 17:00 leaves Friday available and blocks the days after. An all-day
+    /// event blocks only when it spans `allDayBlockMinimumDays` or more.
     public func blocksWorkingDay(_ day: Date, rules: AvailabilityRules, calendar: Calendar) -> Bool {
-        // Marked Free in Calendar.app: a marker, not an occupation. A VAT
-        // return is a deadline sitting on a day, not a day spent working on
-        // it. Nothing is Free by default, so this only ever fires where it
-        // was chosen deliberately.
+        // Reported as Free: a marker, not an occupation.
         guard busyState.blocksByDefault else { return false }
 
         if isAllDay {

@@ -1,10 +1,9 @@
 import Foundation
 
 /// What one day resolved to. `kind` is the structured answer the UI colours
-/// by; the label strings exist so the wording stays identical to the Python
-/// version that has been in use.
+/// by. The label strings hold the wording.
 public struct DayAvailability: Equatable, Sendable {
-    /// How a day resolved, highest priority first in `Kind.allCases` order.
+    /// How a day resolved, listed highest priority first.
     public enum Kind: Equatable, Sendable {
         case confirmed
         case firstOption
@@ -34,7 +33,8 @@ public struct DayAvailability: Equatable, Sendable {
         self.events = events
     }
 
-    /// The full label, matching the Python grid exactly.
+    /// The full label, private detail included. Nothing ships this today; it
+    /// is the grid a language model would be handed if a question box returns.
     public var gridLabel: String {
         switch kind {
         case .confirmed:               return "Unavailable (Confirmed)"
@@ -75,6 +75,18 @@ public struct DayAvailability: Equatable, Sendable {
     /// What's actually on, for your eyes only.
     public var note: String {
         events.map { "\(Self.kindWord($0.tier)): \($0.title)" }.joined(separator: "; ")
+    }
+
+    /// The date format shared by the panel and the copied text, for example
+    /// "Mon 2 Nov". Fixed locale: this is a format, not something to localise,
+    /// and it keeps the output identical whatever the Mac's region is set to.
+    public static func dayFormatter(calendar: Calendar = .current) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE d MMM"
+        return formatter
     }
 
     private static func kindWord(_ tier: CalendarTier) -> String {

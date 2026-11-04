@@ -27,7 +27,7 @@ public struct MappingView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     // Without this the text clips to one line instead of
-                    // wrapping, because the window sizes to fit its content.
+                    // wrapping.
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
@@ -35,11 +35,9 @@ public struct MappingView: View {
                 Divider()
             }
 
-            // Scrollable again. It collapsed to nothing when the panel sized
-            // itself to its content, because a ScrollView offered an
-            // indefinite height reports none of its own. The panel is a fixed
-            // size now, so it gets a definite height and behaves. Worth
-            // having: with enough calendars the tier sections do overflow.
+            // The panel is a fixed size, so this gets the definite height a
+            // ScrollView needs in order not to collapse. With enough calendars
+            // the tier sections do overflow.
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(CalendarTier.allCases, id: \.self) { tier in
@@ -101,19 +99,21 @@ struct TierSection: View {
                         .foregroundStyle(.secondary)
                     Text(binding.title).font(.callout)
                     Spacer()
-                    if let ref = model.calendars.first(where: { $0.id == binding.identifier }) {
-                        Button {
-                            model.unassign(ref)
-                        } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Remove")
-                    } else {
+                    if !model.calendars.contains(where: { $0.id == binding.identifier }) {
                         Text("not found")
                             .font(.caption2)
                             .foregroundStyle(.orange)
                     }
+                    // Offered for a calendar that has gone too. Without it a
+                    // deleted calendar stays mapped for good, and the MCP
+                    // server refuses to answer until it is removed.
+                    Button {
+                        model.unassign(identifier: binding.identifier)
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Remove")
                 }
             }
 

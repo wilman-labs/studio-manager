@@ -1,8 +1,7 @@
 import Foundation
 
-/// The ranges the menu bar offers. In the CLI this job was done by parsing
-/// "w/c 8th sep" out of a typed question; picking from a list makes that whole
-/// layer unnecessary, and it can't misread the question.
+/// The ranges the menu bar offers. Picking from a list can't misread a
+/// question the way parsing "w/c 8th sep" out of typed text could.
 public enum DateRangePreset: String, CaseIterable, Identifiable, Sendable {
     case thisWeek
     case nextWeek

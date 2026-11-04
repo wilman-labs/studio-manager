@@ -3,13 +3,12 @@ import EventKit
 
 /// Reads the calendars already subscribed in Calendar.app.
 ///
-/// This replaces the whole fetch-and-parse layer of the Python script:
-/// no feed URLs, no credentials on disk, no iCal parsing, no recurrence
+/// No feed URLs, no credentials on disk, no iCal parsing, no recurrence
 /// expansion and no timezone conversion. The OS has done all of it.
 public final class EventKitCalendarSource: CalendarSource {
     private let store: EKEventStore
 
-    public init(store: EKEventStore = EKEventStore()) {
+    public init(store: EKEventStore) {
         self.store = store
     }
 
@@ -49,8 +48,6 @@ public final class EventKitCalendarSource: CalendarSource {
                     id: $0.calendarIdentifier,
                     title: $0.title,
                     sourceTitle: $0.source?.title ?? "Unknown",
-                    // Subscribed webcal feeds land as .subscription, or
-                    // .birthday/.calDAV depending on how they were added.
                     isSubscribed: $0.type == .subscription
                 )
             }

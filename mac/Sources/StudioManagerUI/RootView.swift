@@ -40,10 +40,12 @@ public struct RootView: View {
     }
 }
 
-struct PermissionView: View {
+public struct PermissionView: View {
     @EnvironmentObject private var model: AppModel
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Calendar access").font(.headline)
             Text("Studio Manager reads the calendars already subscribed in Calendar.app. Nothing leaves your Mac.")
@@ -59,10 +61,12 @@ struct PermissionView: View {
     }
 }
 
-struct AccessProblemView: View {
+public struct AccessProblemView: View {
     @EnvironmentObject private var model: AppModel
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("No calendar access", systemImage: "exclamationmark.triangle.fill")
                 .font(.headline)

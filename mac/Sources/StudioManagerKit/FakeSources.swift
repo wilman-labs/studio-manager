@@ -2,7 +2,7 @@ import Foundation
 
 /// Stand-in for EventKit so the mapping logic can be exercised without
 /// touching a real calendar. Lives in the library rather than the test target
-/// so the CLI can use it for a dry run too.
+/// because `layoutcheck` and the server's synthetic diary use these too.
 public struct FakeCalendarSource: CalendarSource {
     public var refs: [CalendarRef]
     public var error: Error?
@@ -28,5 +28,14 @@ public struct FakeCalendarSource: CalendarSource {
             CalendarRef(id: "cal-family",    title: "Family",             sourceTitle: "iCloud", isSubscribed: false),
             CalendarRef(id: "cal-holidays",  title: "UK Holidays",        sourceTitle: "Other",  isSubscribed: true),
         ])
+    }
+}
+
+/// Synthetic events, for exercising the rules without a calendar.
+public struct FakeEventSource: EventSource {
+    public var events: [StudioEvent]
+    public init(events: [StudioEvent]) { self.events = events }
+    public func events(from: Date, to: Date) throws -> [StudioEvent] {
+        events.filter { $0.end >= from && $0.start <= to }
     }
 }

@@ -2,26 +2,15 @@ import Foundation
 
 /// The paste-into-an-email text.
 ///
-/// Built from the calendar data directly, exactly as the Python version was.
-/// It was never the language model's job, which is why it kept working on the
-/// days the model didn't.
+/// Built from the calendar data directly, never by a language model.
 public enum EmailBlock {
     public static let notesHeading = "Notes (your reference only):"
-
-    /// Every marker the client list can carry, for stripping in tests.
-    public static let markers = ["\u{1F7E2}", "\u{1F7E1}", "\u{1F7E0}", "\u{1F534}"]
 
     /// `nil` when there are no days, so callers don't paste an empty block.
     public static func build(days: [DayAvailability], calendar: Calendar = .current) -> String? {
         guard !days.isEmpty else { return nil }
 
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        // Fixed locale: this is a format, not something to localise. It also
-        // keeps the output identical whatever the Mac's region is set to.
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "EEE d MMM"
+        let formatter = DayAvailability.dayFormatter(calendar: calendar)
 
         // A blank line between weeks. A month of dates in one unbroken run is
         // hard to read in an email, and the breaks line up with how a client

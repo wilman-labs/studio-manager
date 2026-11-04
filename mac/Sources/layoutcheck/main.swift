@@ -13,9 +13,10 @@ import StudioManagerUI
 // both reported a healthy 405pt. Whatever MenuBarExtra proposes to its
 // content is not reproducible from here.
 //
-// So this catches a panel that fails to render, throws in `body`, or collapses
-// under a normal hosting view. It cannot clear a layout for the menu bar.
-// Only opening the app does that.
+// So this catches a panel that fails to render, crashes in `body`, or collapses
+// under a normal hosting view. It cannot clear a layout for the menu bar. Only
+// opening the app does that. `--png <dir>` renders the panels to images, which
+// is the way to see crowding, clipping or an overlap.
 //
 // Nor can it check the panel is one fixed size. That was tried: RootView pins
 // width and height, so the outer frame clamps whatever fittingSize reports and
@@ -24,14 +25,12 @@ import StudioManagerUI
 // numbers below measure the inner screens, without that frame, so they do
 // move when content changes.
 
-let panelWidth: CGFloat = 340
-
 @MainActor
 func check<V: View>(_ name: String, _ view: V, minHeight: CGFloat) -> Bool {
     // fittingSize rather than ImageRenderer only because it is the closer of
     // the two to a real panel. Neither reproduces MenuBarExtra's own sizing;
     // see the note at the top of this file.
-    let host = NSHostingView(rootView: AnyView(view.frame(width: panelWidth)))
+    let host = NSHostingView(rootView: AnyView(view.frame(width: RootView.panelWidth)))
     host.layoutSubtreeIfNeeded()
     let size = host.fittingSize
     let ok = size.height >= minHeight
@@ -96,6 +95,12 @@ func run() -> Int32 {
                  to: dir.appendingPathComponent("mapping.png"))
         writePNG(RootView().environmentObject(AppModel.preview(access: .notRequested)),
                  to: dir.appendingPathComponent("permission.png"))
+        // A mapped calendar that no longer exists on this Mac.
+        writePNG(MappingView()
+            .frame(width: RootView.panelWidth, height: RootView.panelHeight)
+            .environmentObject(AppModel.preview(
+                calendars: calendars.filter { $0.title != "Personal" }, mapping: mapped)),
+                 to: dir.appendingPathComponent("mapping-missing.png"))
         return 0
     }
 
@@ -115,11 +120,13 @@ func run() -> Int32 {
     ok = check("AvailabilityView empty",
                AvailabilityView().environmentObject(AppModel.preview(calendars: calendars, mapping: mapped)),
                minHeight: 180) && ok
-    ok = check("RootView needs permission",
-               RootView().environmentObject(AppModel.preview(access: .notRequested)),
+    // The inner screens, not RootView, whose fixed frame would report 480
+    // whatever was inside it.
+    ok = check("PermissionView",
+               PermissionView().environmentObject(AppModel.preview(access: .notRequested)),
                minHeight: 100) && ok
-    ok = check("RootView denied",
-               RootView().environmentObject(AppModel.preview(access: .denied)),
+    ok = check("AccessProblemView",
+               AccessProblemView().environmentObject(AppModel.preview(access: .denied)),
                minHeight: 100) && ok
     return ok ? 0 : 1
 }

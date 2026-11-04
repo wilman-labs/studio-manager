@@ -11,7 +11,15 @@ struct Server {
     static let name = "studio-manager"
     static let version = "0.1.0"
 
-    private let service = AvailabilityService()
+    private let service: AvailabilityService
+    /// Runs before any tool call. Asks for calendar access on a real run; does
+    /// nothing against the synthetic diary, which reads no calendar.
+    private let prepare: () async -> Void
+
+    init(service: AvailabilityService, prepare: @escaping () async -> Void) {
+        self.service = service
+        self.prepare = prepare
+    }
 
     // MARK: - Tool catalogue
 
@@ -52,7 +60,7 @@ struct Server {
                 "name": "find_free_days",
                 "description": """
                     The next few days David Wilman could take a booking, soonest \
-                    first. Use this for "when is he next free?" rather than \
+                    first. Use this for "when is the next free day?" rather than \
                     fetching a range and filtering it. Includes days marked \
                     2nd optioned, which are still bookable.
                     """,
@@ -61,9 +69,9 @@ struct Server {
                     "properties": [
                         "count": [
                             "type": "integer",
-                            "description": "How many free days to return, 1 to 30. Defaults to 5.",
+                            "description": "How many free days to return, 1 to \(AvailabilityService.maximumFreeDays). Defaults to 5.",
                             "minimum": 1,
-                            "maximum": 30,
+                            "maximum": AvailabilityService.maximumFreeDays,
                         ],
                         "start": [
                             "type": "string",
@@ -122,7 +130,7 @@ struct Server {
     }
 
     private func call(_ name: String, _ args: [String: Any]) async -> Result<[String: Any], JSONRPCError> {
-        await service.requestAccessIfNeeded()
+        await prepare()
 
         do {
             let days: [PublicDay]

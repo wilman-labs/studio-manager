@@ -32,10 +32,11 @@ public final class AppModel: ObservableObject {
 
     private let store = EKEventStore()
     private lazy var calendarSource = EventKitCalendarSource(store: store)
-    private let mappingStore = TierMappingStore.shared
+    private let mappingStore: TierMappingStore
     private var observer: NSObjectProtocol?
 
-    public init() {
+    public init(mappingStore: TierMappingStore = .shared) {
+        self.mappingStore = mappingStore
         mapping = mappingStore.load()
         // Calendar.app syncing a subscription fires this, so the panel keeps
         // up without the user thinking about refreshing.
@@ -50,13 +51,14 @@ public final class AppModel: ObservableObject {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
-    /// A model with fixed contents, for SwiftUI previews and the offscreen
-    /// layout check. Builds no EventKit query and reads no calendar.
+    /// A model with fixed contents, for the offscreen layout check. Builds no
+    /// EventKit query, reads no calendar and never touches the real mapping.
     public static func preview(days: [DayAvailability] = [],
                                calendars: [CalendarRef] = [],
                                mapping: TierMapping = TierMapping(),
                                access: Access = .granted) -> AppModel {
-        let model = AppModel()
+        let throwaway = UserDefaults(suiteName: "io.w-labs.studio-manager.preview") ?? .standard
+        let model = AppModel(mappingStore: TierMappingStore(defaults: throwaway))
         model.access = access
         model.calendars = calendars
         model.mapping = mapping
@@ -68,10 +70,6 @@ public final class AppModel: ObservableObject {
     /// Tiers with no calendar behind them. An empty tier looks exactly like a
     /// free day, so this is surfaced rather than left to be discovered.
     var unmappedTiers: [CalendarTier] { mapping.unmappedTiers }
-
-    var isReady: Bool {
-        access == .granted && unmappedTiers.isEmpty && problems?.hasProblems != true
-    }
 
     public func start() async {
         switch EKEventStore.authorizationStatus(for: .event) {
@@ -118,9 +116,10 @@ public final class AppModel: ObservableObject {
         persist(m)
     }
 
-    func unassign(_ ref: CalendarRef) {
+    /// By identifier, so a mapped calendar that no longer exists can be removed.
+    func unassign(identifier: String) {
         var m = mapping
-        m.unassign(ref)
+        m.unassign(identifier: identifier)
         persist(m)
     }
 
@@ -134,29 +133,17 @@ public final class AppModel: ObservableObject {
         guard access == .granted else { return }
         errorText = nil
 
-        let (repaired, resolved) = mapping.resolve(against: calendars)
-        if repaired != mapping {
-            mapping = repaired
-            mappingStore.save(repaired)
-        }
+        let (repaired, resolved) = mappingStore.reconcile(mapping, against: calendars)
+        if repaired != mapping { mapping = repaired }
         problems = resolved
 
         let calendar = Calendar.current
         let range = preset.range(from: Date(), calendar: calendar)
 
-        var rules = AvailabilityRules.default
-        rules.includeWeekends = includeWeekends
-
         do {
-            // A day at each end, so an event that starts the evening before or
-            // runs past the end still gets counted against the days shown.
             let source = EventKitEventSource(store: store, resolved: resolved)
-            let events = try source.events(
-                from: calendar.date(byAdding: .day, value: -1, to: range.start) ?? range.start,
-                to: calendar.date(byAdding: .day, value: 2, to: range.end) ?? range.end
-            )
-            days = AvailabilityEngine(rules: rules, calendar: calendar)
-                .days(from: range.start, through: range.end, events: events)
+            days = try AvailabilityReader(source: source, calendar: calendar)
+                .days(from: range.start, through: range.end, includeWeekends: includeWeekends)
             lastRefreshed = Date()
         } catch {
             errorText = error.localizedDescription
@@ -167,14 +154,16 @@ public final class AppModel: ObservableObject {
     /// Copies the client-safe list. The notes stay out of it on purpose: this
     /// is the text that gets pasted straight into a reply.
     func copyClientList() {
-        guard let text = EmailBlock.clientOnly(days: days, calendar: .current) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        copy(EmailBlock.clientOnly(days: days, calendar: .current))
     }
 
     /// Copies the list plus the reference notes.
     func copyWithNotes() {
-        guard let text = EmailBlock.build(days: days, calendar: .current) else { return }
+        copy(EmailBlock.build(days: days, calendar: .current))
+    }
+
+    private func copy(_ text: String?) {
+        guard let text else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }

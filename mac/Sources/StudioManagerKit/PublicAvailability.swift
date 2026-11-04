@@ -27,54 +27,34 @@ public struct PublicDay: Codable, Equatable, Sendable {
 }
 
 public enum PublicAvailability {
-    static let isoFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
-    static let weekdayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "EEEE"
-        return f
-    }()
-
-    /// Parse an ISO yyyy-MM-dd day. Returns nil rather than guessing, so a
-    /// malformed request is refused instead of silently answering about the
-    /// wrong date.
-    public static func date(fromISO string: String, calendar: Calendar = .current) -> Date? {
-        isoFormatter.calendar = calendar
-        isoFormatter.timeZone = calendar.timeZone
-        return isoFormatter.date(from: string).map { calendar.startOfDay(for: $0) }
-    }
-
-    public static func iso(_ date: Date, calendar: Calendar = .current) -> String {
-        isoFormatter.calendar = calendar
-        isoFormatter.timeZone = calendar.timeZone
-        return isoFormatter.string(from: date)
-    }
-
-    /// Hard ceiling on how far ahead anything can be asked. An agent can
+    /// Hard ceiling on how many days one request can cover. An agent can
     /// enumerate a window cheaply in a way a person emailing can't.
     public static let maximumHorizonDays = 90
+
+    /// Parse an ISO yyyy-MM-dd day. Returns nil for text that isn't one, so a
+    /// malformed request is refused.
+    public static func date(fromISO string: String, calendar: Calendar = .current) -> Date? {
+        formatter("yyyy-MM-dd", calendar: calendar).date(from: string)
+            .map { calendar.startOfDay(for: $0) }
+    }
+
+    static func formatter(_ format: String, calendar: Calendar) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        return formatter
+    }
 }
 
 extension DayAvailability {
     /// Reduce to the publishable projection. Reads `clientLabel` and the
     /// coarse available flag; everything else about the day stays here.
     public func publicProjection(calendar: Calendar = .current) -> PublicDay {
-        let iso = PublicAvailability.isoFormatter
-        let weekday = PublicAvailability.weekdayFormatter
-        iso.calendar = calendar
-        iso.timeZone = calendar.timeZone
-        weekday.calendar = calendar
-        weekday.timeZone = calendar.timeZone
-
-        return PublicDay(
-            date: iso.string(from: date),
-            weekday: weekday.string(from: date),
+        PublicDay(
+            date: PublicAvailability.formatter("yyyy-MM-dd", calendar: calendar).string(from: date),
+            weekday: PublicAvailability.formatter("EEEE", calendar: calendar).string(from: date),
             status: clientLabel,
             available: kind.isAvailable
         )

@@ -22,8 +22,7 @@ public struct CalendarBinding: Codable, Hashable, Sendable {
     }
 }
 
-/// Which calendars feed which tier. Several calendars can feed one tier, which
-/// is what the comma-separated `CAL_` lines did in the Python `.env`.
+/// Which calendars feed which tier. Several calendars can feed one tier.
 public struct TierMapping: Codable, Equatable, Sendable {
     /// Keyed by `CalendarTier.rawValue`. JSONEncoder only writes a dictionary
     /// as an object when the key is String or Int, so an enum-keyed dictionary
@@ -50,8 +49,14 @@ public struct TierMapping: Codable, Equatable, Sendable {
     }
 
     public mutating func unassign(_ ref: CalendarRef) {
+        unassign(identifier: ref.id)
+    }
+
+    /// By identifier, so a binding whose calendar no longer exists on this Mac
+    /// can still be removed.
+    public mutating func unassign(identifier: String) {
         for t in CalendarTier.allCases {
-            self[t] = self[t].filter { $0.identifier != ref.id }
+            self[t] = self[t].filter { $0.identifier != identifier }
         }
     }
 
@@ -59,9 +64,8 @@ public struct TierMapping: Codable, Equatable, Sendable {
         CalendarTier.allCases.first { self[$0].contains { $0.identifier == ref.id } }
     }
 
-    /// Tiers with nothing mapped to them. The Python version hard-exited when a
-    /// `CAL_` line was missing; here it's surfaced so the UI can say which
-    /// tier still needs a calendar rather than refusing to start.
+    /// Tiers with nothing mapped to them, so the UI can say which still needs a
+    /// calendar rather than refusing to start.
     public var unmappedTiers: [CalendarTier] {
         CalendarTier.allCases.filter { self[$0].isEmpty }
     }
@@ -138,15 +142,13 @@ extension TierMapping {
 public struct TierMappingStore {
     public static let defaultsKey = "tierMapping"
 
-    /// An explicit suite so the CLI and the app read the same mapping. Without
-    /// it each binary gets its own domain keyed on its process name, and the
-    /// mapping set up in one would be invisible to the other.
+    /// An explicit suite so the app and the MCP server read the same mapping.
+    /// Without it each binary gets its own domain, and the mapping set up in
+    /// the app would be invisible to the server.
     ///
-    /// Deliberately not the app's own bundle identifier:
-    /// `UserDefaults(suiteName:)` rejects that, which would drop the app back
-    /// to `.standard` while the CLI kept using the real suite. They happen to
-    /// resolve to the same file today, so the two would agree by accident
-    /// until something changed and they silently stopped.
+    /// Deliberately not the app's own bundle identifier, which Apple documents
+    /// as invalid for a suite name. The two binaries have to agree on purpose,
+    /// not by accident.
     public static let suiteName = "io.w-labs.studio-manager.shared"
 
     /// Where the mapping lived before the identifiers moved to the W-Labs
@@ -190,5 +192,14 @@ public struct TierMappingStore {
     public func save(_ mapping: TierMapping) {
         guard let data = try? JSONEncoder().encode(mapping) else { return }
         defaults.set(data, forKey: Self.defaultsKey)
+    }
+
+    /// Resolves a mapping against the calendars on this Mac and saves any
+    /// repair, so a healed identifier only has to be healed once.
+    public func reconcile(_ mapping: TierMapping,
+                          against available: [CalendarRef]) -> (mapping: TierMapping, result: ResolvedMapping) {
+        let (repaired, result) = mapping.resolve(against: available)
+        if repaired != mapping { save(repaired) }
+        return (repaired, result)
     }
 }

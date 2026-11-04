@@ -38,10 +38,6 @@ fi
 
 echo "Assembling $BUNDLE..."
 rm -rf "$BUNDLE"
-# Clear the old loose binary. Leaving it means a config that still points at
-# it keeps working while quietly going stale, which is the exact trap this
-# move is meant to close. Better it fails loudly and gets repointed.
-rm -f build/smcp
 mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
 cp "$BIN_DIR/StudioManagerApp" "$BUNDLE/Contents/MacOS/StudioManagerApp"
 cp "$BIN_DIR/smcp" "$BUNDLE/Contents/MacOS/smcp"
@@ -49,9 +45,10 @@ cp Sources/StudioManagerApp/Info.plist "$BUNDLE/Contents/Info.plist"
 cp "$ICON" "$BUNDLE/Contents/Resources/AppIcon.icns"
 printf 'APPL????' > "$BUNDLE/Contents/PkgInfo"
 
-# Ad-hoc signature. Without a stable one macOS treats each rebuild as a
-# different program and asks for calendar access again every time. The nested
-# helper is signed first, then sealed by signing the bundle around it.
+# Ad-hoc signature, because no signing identity is set up. It is a hash of the
+# code, so macOS can treat any rebuild that changes the code as a new program,
+# and that can mean a fresh calendar prompt. A Developer ID would fix that. The
+# nested helper is signed first, then sealed by signing the bundle around it.
 echo "Signing (ad-hoc)..."
 codesign --force --sign - "$BUNDLE/Contents/MacOS/smcp"
 codesign --force --sign - "$BUNDLE"
@@ -60,14 +57,15 @@ codesign --force --sign - "$BUNDLE"
 # nearby. A stale or leaking one is invisible otherwise: a client would just
 # keep launching it and nothing would look wrong.
 echo "Verifying the bundled MCP server..."
-if ! ./test_mcp.py "$BUNDLE/Contents/MacOS/smcp" >/tmp/smcp-verify.log 2>&1; then
+VERIFY_LOG="build/smcp-verify.log"
+if ! ./test_mcp.py "$BUNDLE/Contents/MacOS/smcp" >"$VERIFY_LOG" 2>&1; then
     echo
-    tail -25 /tmp/smcp-verify.log
+    tail -25 "$VERIFY_LOG"
     echo
     echo "Refusing to ship a server that fails its own checks."
     exit 1
 fi
-echo "  $(grep -c '^ok' /tmp/smcp-verify.log) checks passed, including no diary title in any output."
+echo "  $(grep -c '^ok' "$VERIFY_LOG") checks passed, including no diary title in any output."
 
 if [ "$ACTION" = "install" ]; then
     if pgrep -f "$INSTALLED/Contents/MacOS/StudioManagerApp" >/dev/null 2>&1; then
