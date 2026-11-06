@@ -52,6 +52,11 @@ cp "$BIN_DIR/smcp" "$BUNDLE/Contents/MacOS/smcp"
 cp Sources/StudioManagerApp/Info.plist "$BUNDLE/Contents/Info.plist"
 cp "$ICON" "$BUNDLE/Contents/Resources/AppIcon.icns"
 printf 'APPL????' > "$BUNDLE/Contents/PkgInfo"
+
+# The debug symbols name every object file and source folder by full path, home
+# folder included. Nothing at run time needs them, and a copy given away
+# shouldn't say where or by whom it was built.
+strip -S -x "$BUNDLE/Contents/MacOS/StudioManagerApp" "$BUNDLE/Contents/MacOS/smcp"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" \
                         -c "Set :CFBundleVersion $BUILD" "$BUNDLE/Contents/Info.plist"
 
@@ -62,6 +67,15 @@ printf 'APPL????' > "$BUNDLE/Contents/PkgInfo"
 echo "Signing (ad-hoc)..."
 codesign --force --sign - "$BUNDLE/Contents/MacOS/smcp"
 codesign --force --sign - "$BUNDLE"
+
+# `strings` misses the symbol table, which is where these paths were found, so
+# search the raw bytes of every file instead.
+if LC_ALL=C grep -a -r -q "/Users/" "$BUNDLE"; then
+    echo
+    echo "A file in the bundle still holds a /Users/ path. Not shipping that:"
+    LC_ALL=C grep -a -r -l "/Users/" "$BUNDLE"
+    exit 1
+fi
 
 # Check the helper that is actually shipping, not a debug build sitting
 # nearby. A stale or leaking one is invisible otherwise: a client would just

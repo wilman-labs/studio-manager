@@ -6,7 +6,7 @@ import Foundation
 /// bundle's Info.plist, and the server reports it to clients, so they cannot
 /// disagree. Bump it for a release and add an entry to CHANGELOG.md.
 public enum AppVersion {
-    public static let current = "0.4.0"
+    public static let current = "0.4.1"
 
     /// The build number, which `make_app.sh` sets to the commit count. Nil when
     /// not running from a bundle, such as under `swift test`.

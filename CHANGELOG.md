@@ -5,6 +5,18 @@ are MAJOR.MINOR.PATCH: bump PATCH for a fix, MINOR for something new or a change
 in behaviour, MAJOR for a change that breaks a saved mapping or an MCP client.
 The build number is the commit count, so it moves on its own.
 
+## 0.4.1, 6 November 2026
+
+### Fixed
+- The built app no longer carries the build machine's file paths, home folder
+  included. They were in the debug symbols, which are now stripped, and
+  `make_app.sh` refuses to finish if a `/Users/` path is left anywhere in it.
+
+### Removed
+- Carrying over a calendar mapping from the settings used before the rename to
+  W-Labs identifiers. The app no longer contains the old name. Anyone moving
+  straight from 0.3.0 or earlier picks their calendars again.
+
 ## 0.4.0, 6 November 2026
 
 ### Added

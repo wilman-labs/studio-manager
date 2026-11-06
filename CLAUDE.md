@@ -160,16 +160,20 @@ The flag is stored on the binding, so it survives a restart and still shows when
 the server made the match. Bindings saved before accounts were recorded pick one
 up the next time the calendar is found.
 
-`TierMappingStore.shared` adopts the pre-rename suite
-(`com.davidwilman.studio-manager.shared`) on a first load that finds nothing.
-Only `shared` wires that in, so tests and `layoutcheck` never touch the real
-mapping.
+Only `TierMappingStore.shared` opens that suite, so tests and `layoutcheck`
+never touch the real mapping. The adoption of the suite used before the rename to
+W-Labs identifiers was removed in 0.4.1, once the mapping had moved.
 
 ## The app
 
 `./make_app.sh` assembles `build/Studio Manager.app`, with the MCP server bundled
 at `Contents/MacOS/smcp`, and refuses to finish if `test_mcp.py` fails against
 that exact helper. Menu bar only, no Dock icon.
+
+The script strips debug symbols, which otherwise name every source folder by
+full path, and stops if a `/Users/` path survives anywhere in the bundle. It
+searches raw bytes: `strings` skips the symbol table, which is where the paths
+were, so it reported the bundle clean when it wasn't.
 
 Bundle identifiers are `io.w-labs.studio-manager` and `.smcp`. Copyright reads
 "Copyright 2026 Wilman Laboratories Ltd".

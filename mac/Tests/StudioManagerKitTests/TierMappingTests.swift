@@ -324,64 +324,8 @@ extension TierMappingTests {
                      "an unchanged mapping has no reason to be saved")
     }
 
-    // MARK: - Surviving the rename to the W-Labs identifiers
-
     private func temporarySuite() throws -> (UserDefaults, String) {
         let name = "test-\(UUID().uuidString)"
         return (try XCTUnwrap(UserDefaults(suiteName: name)), name)
-    }
-
-    func testAMappingFromTheOldSuiteIsAdopted() throws {
-        let (old, oldName) = try temporarySuite()
-        let (new, newName) = try temporarySuite()
-        defer {
-            old.removePersistentDomain(forName: oldName)
-            new.removePersistentDomain(forName: newName)
-        }
-
-        var mapping = TierMapping()
-        mapping.assign(ref("a", "Confirmed Bookings"), to: .confirmed)
-        mapping.assign(ref("p1", "Personal"), to: .personal)
-        TierMappingStore(defaults: old).save(mapping)
-
-        let store = TierMappingStore(defaults: new, legacy: old)
-        XCTAssertEqual(store.load(), mapping, "the old mapping should carry over")
-
-        // Written through, so it survives the old suite going away.
-        XCTAssertEqual(TierMappingStore(defaults: new).load(), mapping)
-    }
-
-    func testAnExistingMappingIsNotOverwrittenByTheOldOne() throws {
-        let (old, oldName) = try temporarySuite()
-        let (new, newName) = try temporarySuite()
-        defer {
-            old.removePersistentDomain(forName: oldName)
-            new.removePersistentDomain(forName: newName)
-        }
-
-        var stale = TierMapping()
-        stale.assign(ref("old", "Stale Calendar"), to: .confirmed)
-        TierMappingStore(defaults: old).save(stale)
-
-        var current = TierMapping()
-        current.assign(ref("new", "Current Calendar"), to: .confirmed)
-        TierMappingStore(defaults: new).save(current)
-
-        let store = TierMappingStore(defaults: new, legacy: old)
-        XCTAssertEqual(store.load(), current, "the migration must not clobber newer state")
-    }
-
-    func testNoLegacySuiteIsRequired() throws {
-        let (new, newName) = try temporarySuite()
-        defer { new.removePersistentDomain(forName: newName) }
-        XCTAssertEqual(TierMappingStore(defaults: new, legacy: nil).load().unmappedTiers.count, 4)
-    }
-
-    /// Only `shared` reaches for the previous suite. A plain init must not,
-    /// or every test would be reading whatever is really on this machine.
-    func testAPlainStoreNeverTouchesTheRealLegacySuite() throws {
-        let (new, newName) = try temporarySuite()
-        defer { new.removePersistentDomain(forName: newName) }
-        XCTAssertTrue(TierMappingStore(defaults: new).load().unmappedTiers.count == 4)
     }
 }
