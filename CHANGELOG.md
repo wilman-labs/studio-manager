@@ -5,7 +5,7 @@ are MAJOR.MINOR.PATCH: bump PATCH for a fix, MINOR for something new or a change
 in behaviour, MAJOR for a change that breaks a saved mapping or an MCP client.
 The build number is the commit count, so it moves on its own.
 
-## 0.4.0, 4 November 2026
+## 0.4.0, 6 November 2026
 
 ### Added
 - A setting for the name the MCP server gives assistants. Blank means "the
