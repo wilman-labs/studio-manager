@@ -210,8 +210,11 @@ asked. Out-of-range numbers such as `days: 9999` are clamped, since the answer
 shows what it covered.
 Tools are `get_availability(start, days, include_weekends)` and
 `find_free_days(count, start, include_weekends)`, named so a future `hold_day`
-sits beside them. Tool descriptions name David on purpose: an agent answering an
-enquiry about him naming him is accurate. Revisit if this leaves the machine.
+sits beside them. The instructions and tool descriptions name whoever is set
+under "AI assistants" in settings, or "the user" if nobody is
+(`OwnerName`). Nothing names David in code, so a copy given away doesn't either.
+The server reads the name at launch, so a change shows when the client next
+starts it. The synthetic run never reads it.
 
 Point a client at `/Applications/Studio Manager.app/Contents/MacOS/smcp`.
 **Merge** that into a client config rather than replacing the file.

@@ -192,7 +192,7 @@ public struct TierMappingStore {
                          legacy: UserDefaults(suiteName: legacySuiteName))
     }
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private let legacy: UserDefaults?
 
     /// `legacy` is nil unless asked for, so tests and any other caller never

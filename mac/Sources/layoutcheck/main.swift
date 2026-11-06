@@ -127,6 +127,12 @@ func run() -> Int32 {
         writePNG(RootView().environmentObject(
             AppModel.preview(calendars: calendars, mapping: partial, showingSettings: true)),
                  to: dir.appendingPathComponent("mapping-unmapped.png"))
+        // The name field sits below the tiers, out of sight in the panel.
+        writePNG(AssistantNameSection().padding(12)
+            .frame(width: RootView.panelWidth, height: RootView.panelHeight, alignment: .top)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .environmentObject(AppModel.preview(calendars: calendars, mapping: mapped)),
+                 to: dir.appendingPathComponent("assistant-name.png"))
         return 0
     }
 

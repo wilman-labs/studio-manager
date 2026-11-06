@@ -12,12 +12,16 @@ struct Server {
     static let version = AppVersion.current
 
     private let service: AvailabilityService
+    /// Who the descriptions say this reports on. Read once at launch, so a
+    /// change in settings shows the next time a client starts the server.
+    private let wording: OwnerName.Wording
     /// Runs before any tool call. Asks for calendar access on a real run; does
     /// nothing against the synthetic diary, which reads no calendar.
     private let prepare: () async -> Void
 
-    init(service: AvailabilityService, prepare: @escaping () async -> Void) {
+    init(service: AvailabilityService, ownerName: String?, prepare: @escaping () async -> Void) {
         self.service = service
+        self.wording = OwnerName.Wording(name: ownerName)
         self.prepare = prepare
     }
 
@@ -27,14 +31,7 @@ struct Server {
         [
             [
                 "name": "get_availability",
-                "description": """
-                    Which days David Wilman is free to shoot, over a date range. \
-                    Returns one entry per working day with its weekday and status. \
-                    Statuses are: Available; Available (2nd optioned), meaning \
-                    bookable but another client has pencilled it; Unavailable; and \
-                    Unavailable (1st optioned), meaning held for another client. \
-                    Never returns what is in the diary, only whether a day is free.
-                    """,
+                "description": wording.getAvailability,
                 "inputSchema": [
                     "type": "object",
                     "properties": [
@@ -58,12 +55,7 @@ struct Server {
             ],
             [
                 "name": "find_free_days",
-                "description": """
-                    The next few days David Wilman could take a booking, soonest \
-                    first. Use this for "when is the next free day?" rather than \
-                    fetching a range and filtering it. Includes days marked \
-                    2nd optioned, which are still bookable.
-                    """,
+                "description": wording.findFreeDays,
                 "inputSchema": [
                     "type": "object",
                     "properties": [
@@ -97,14 +89,7 @@ struct Server {
                 "protocolVersion": Self.protocolVersion,
                 "capabilities": ["tools": [:] as [String: Any]],
                 "serverInfo": ["name": Self.name, "version": Self.version],
-                "instructions": """
-                    Reports David Wilman's studio availability. It can say whether a \
-                    day is free and whether it is optioned, and nothing else: event \
-                    names, clients and personal commitments are not available \
-                    through this server and asking for them will not produce them. \
-                    Dates and weekdays are computed here, so use the weekday given \
-                    with each date rather than working it out.
-                    """,
+                "instructions": wording.instructions,
             ])
 
         case "ping":

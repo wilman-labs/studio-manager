@@ -95,6 +95,13 @@ printed = subprocess.run([BIN, "--version"], capture_output=True, text=True).std
 check("--version prints it", printed == expected, f"printed {printed!r}, source says {expected}")
 
 tools = {t["name"] for t in by_id.get(2, {}).get("result", {}).get("tools", [])}
+
+# The synthetic run reads no settings, so the wording falls back to the generic
+# owner. A copy given away must not name the original one.
+wording = [init.get("instructions", "")] + [t.get("description", "")
+           for t in by_id.get(2, {}).get("result", {}).get("tools", [])]
+check("wording names nobody by default",
+      all("the user" in w and "David" not in w for w in wording), str(wording)[:160])
 check("both tools advertised", tools == {"get_availability", "find_free_days"}, str(tools))
 
 avail = by_id.get(3, {}).get("result", {})

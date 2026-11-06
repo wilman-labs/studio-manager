@@ -22,6 +22,10 @@ public final class AppModel: ObservableObject {
     @Published private(set) var lastRefreshed: Date?
     @Published private(set) var errorText: String?
     @Published var showingSettings = false
+    /// The name the MCP server gives assistants. Saved as typed.
+    @Published var ownerName = "" {
+        didSet { if oldValue != ownerName { mappingStore.saveOwnerName(ownerName) } }
+    }
 
     @Published var preset: DateRangePreset = .nextTwoWeeks {
         didSet { if oldValue != preset { refresh() } }
@@ -58,6 +62,7 @@ public final class AppModel: ObservableObject {
         self.access = access
         self.now = now
         mapping = mappingStore.load()
+        ownerName = mappingStore.loadOwnerName()
 
         // Calendar.app syncing a subscription fires this, so the panel keeps
         // up without the user thinking about refreshing.

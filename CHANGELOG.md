@@ -8,6 +8,8 @@ The build number is the commit count, so it moves on its own.
 ## 0.4.0, 4 November 2026
 
 ### Added
+- A setting for the name the MCP server gives assistants. Blank means "the
+  user", so a copy given to someone else names nobody.
 - A version number with one source of truth, shown in settings and reported by
   the MCP server. `smcp --version` prints it.
 - A remove button on a mapped calendar that no longer exists.

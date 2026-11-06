@@ -16,13 +16,16 @@ if CommandLine.arguments.contains("--version") {
 let store = EKEventStore()
 let server: Server
 if SyntheticDiary.isEnabled {
+    // No name either: the synthetic run reads nothing of the real setup.
     server = Server(service: AvailabilityService(makeSource: { SyntheticDiary.source() }),
+                    ownerName: nil,
                     prepare: {})
 } else {
     server = Server(
         service: AvailabilityService(makeSource: {
             try EventKitEventSource.forAnswering(store: store, mappingStore: .shared)
         }),
+        ownerName: TierMappingStore.shared.loadOwnerName(),
         prepare: {
             if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
                 _ = try? await EventKitCalendarSource(store: store).requestAccess()

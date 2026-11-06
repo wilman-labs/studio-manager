@@ -221,6 +221,21 @@ final class AppModelTests: XCTestCase {
                       "a time alone would read as today")
     }
 
+    // MARK: - The name the MCP server uses
+
+    func testTheNameIsSavedForTheServer() throws {
+        let model = try model(calendars: ChangingCalendars(all))
+        model.ownerName = "Pat Example"
+        let store = TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
+        XCTAssertEqual(store.loadOwnerName(), "Pat Example")
+    }
+
+    func testTheNameIsLoadedAtLaunch() throws {
+        let store = TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
+        store.saveOwnerName("Pat Example")
+        XCTAssertEqual(try model(calendars: ChangingCalendars(all)).ownerName, "Pat Example")
+    }
+
     // MARK: - A tier with no calendar
 
     private func modelWithNothingMapped() throws -> AppModel {

@@ -46,6 +46,7 @@ public struct MappingView: View {
                     ForEach(CalendarTier.allCases, id: \.self) { tier in
                         TierSection(tier: tier)
                     }
+                    AssistantNameSection()
                 }
                 .padding(12)
             }
@@ -145,6 +146,27 @@ struct TierSection: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+        }
+    }
+}
+
+/// The name the MCP server uses. Nothing to do with which days are free, so it
+/// sits after the tiers.
+public struct AssistantNameSection: View {
+    @EnvironmentObject private var model: AppModel
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("AI assistants").font(.subheadline).bold()
+            Text("The name the MCP server gives an assistant asking when you're free. Blank means \"\(OwnerName.fallback)\". Takes effect when the assistant next starts the server.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField(OwnerName.fallback, text: $model.ownerName)
+                .textFieldStyle(.roundedBorder)
+                .font(.callout)
         }
     }
 }
