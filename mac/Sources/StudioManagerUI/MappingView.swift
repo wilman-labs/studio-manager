@@ -159,8 +159,8 @@ public struct AssistantNameSection: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("AI assistants").font(.subheadline).bold()
-            Text("The name the MCP server gives an assistant asking when you're free. Blank means \"\(OwnerName.fallback)\". Takes effect when the assistant next starts the server.")
+            Text("MCP assistants").font(.subheadline).bold()
+            Text("The name the MCP server uses for you, or \"\(OwnerName.fallback)\" if left blank.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -211,7 +211,7 @@ shows what it covered.
 Tools are `get_availability(start, days, include_weekends)` and
 `find_free_days(count, start, include_weekends)`, named so a future `hold_day`
 sits beside them. The instructions and tool descriptions name whoever is set
-under "AI assistants" in settings, or "the user" if nobody is
+under "MCP assistants" in settings, or "the user" if nobody is
 (`OwnerName`). Nothing names David in code, so a copy given away doesn't either.
 The server reads the name at launch, so a change shows when the client next
 starts it. The synthetic run never reads it.
