@@ -18,45 +18,67 @@ final class CalendarTierExplanationTests: XCTestCase {
     /// Tuesday 3 November 2026.
     private var day: Date { d(2026, 11, 3) }
 
+    /// Every wording a user can choose.
+    private let wordings: [HoldWording] = HoldWording.Style.allCases.flatMap { style in
+        [true, false].map { HoldWording(style: style, usesWeaker: $0) }
+    }
+
     /// The label a client actually gets for a day carrying only this tier.
-    private func clientLabel(for tier: CalendarTier) -> String {
+    private func clientLabel(for tier: CalendarTier, _ holds: HoldWording) -> String {
         let event = StudioEvent(title: "Something private", tier: tier,
                                 start: d(2026, 11, 3, 9), end: d(2026, 11, 3, 18))
-        return AvailabilityEngine(rules: .default, calendar: cal)
+        return AvailabilityEngine(rules: .default, calendar: cal, holds: holds)
             .days(from: day, through: day, events: [event])[0].clientLabel
     }
 
     func testEachQuotedLabelMatchesWhatAClientIsSent() {
-        for tier in [CalendarTier.confirmed, .firstOption, .secondOption] {
-            let label = clientLabel(for: tier)
-            XCTAssertTrue(tier.explanation.contains("\"\(label)\""),
-                          "\(tier.displayName) claims a label it doesn't produce. "
-                          + "Says: \(tier.explanation). Actually sends: \(label)")
+        for holds in wordings {
+            for tier in holds.requiredTiers where tier != .personal {
+                let label = clientLabel(for: tier, holds)
+                XCTAssertTrue(holds.explanation(tier).contains("\"\(label)\""),
+                              "\(holds.tierName(tier)) claims a label it doesn't produce. "
+                              + "Says: \(holds.explanation(tier)). Actually sends: \(label)")
+            }
         }
     }
 
     func testNoExplanationClaimsTheReasonIsDisclosed() {
         // The wording this replaced read as though the job was shared.
-        for tier in CalendarTier.allCases {
-            let text = tier.explanation.lowercased()
-            XCTAssertFalse(text.contains("told why"), "\(tier.displayName): \(tier.explanation)")
-            XCTAssertFalse(text.contains("reason"), "\(tier.displayName): \(tier.explanation)")
+        for holds in wordings {
+            for tier in CalendarTier.allCases {
+                let text = holds.explanation(tier).lowercased()
+                XCTAssertFalse(text.contains("told why"), text)
+                XCTAssertFalse(text.contains("reason"), text)
+            }
         }
     }
 
     /// The claim each one makes: a private title never reaches the client.
     func testThePrivateTitleNeverReachesTheClientLabel() {
-        for tier in CalendarTier.allCases {
-            XCTAssertFalse(clientLabel(for: tier).contains("Something private"),
-                           "\(tier.displayName) leaked the event title")
+        for holds in wordings {
+            for tier in CalendarTier.allCases {
+                XCTAssertFalse(clientLabel(for: tier, holds).contains("Something private"),
+                               "\(holds.tierName(tier)) leaked the event title")
+            }
         }
     }
 
     func testPersonalExplanationMatchesTheAllDayRule() {
         // It used to say "blocks the day if it's all-day", which stopped being
         // true when single-day all-day events became notes.
-        XCTAssertFalse(CalendarTier.personal.explanation.lowercased().contains("all-day"),
+        let text = HoldWording.standard.explanation(.personal)
+        XCTAssertFalse(text.lowercased().contains("all-day"),
                        "stale: a single all-day event no longer takes the day out")
-        XCTAssertTrue(CalendarTier.personal.explanation.contains("spans days"))
+        XCTAssertTrue(text.contains("spans days"))
+    }
+
+    func testTheWeakerHoldIsNeverCalledPencilled() {
+        // It once was, and someone whose diary has only pencils would have put
+        // them there, sending every held day out as available.
+        for holds in wordings {
+            XCTAssertFalse(holds.explanation(.secondOption).hasPrefix("Pencilled"),
+                           holds.explanation(.secondOption))
+            XCTAssertFalse(holds.weakerLabel.contains("pencilled"), holds.weakerLabel)
+        }
     }
 }

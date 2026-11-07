@@ -27,6 +27,18 @@ public final class AppModel: ObservableObject {
         didSet { if oldValue != ownerName { mappingStore.saveOwnerName(ownerName) } }
     }
 
+    /// Options or pencils. Changes only words, so nothing is re-mapped.
+    @Published var holdStyle: HoldWording.Style = .options {
+        didSet {
+            if oldValue != holdStyle {
+                mappingStore.saveHoldStyle(holdStyle)
+                refresh()
+            }
+        }
+    }
+    /// As stored. Read through `holds`, which also counts a mapped calendar.
+    @Published private(set) var usesWeakerFlag: Bool?
+
     @Published var preset: DateRangePreset = .nextTwoWeeks {
         didSet { if oldValue != preset { refresh() } }
     }
@@ -63,6 +75,11 @@ public final class AppModel: ObservableObject {
         self.now = now
         mapping = mappingStore.load()
         ownerName = mappingStore.loadOwnerName()
+        holdStyle = mappingStore.loadHoldStyle()
+        // A 2nd option calendar mapped before the flag existed means it's in
+        // use, so record that now rather than when the calendar is removed.
+        mappingStore.recordWeakerInUse(mapping)
+        usesWeakerFlag = mappingStore.loadUsesWeakerHold()
 
         // Calendar.app syncing a subscription fires this, so the panel keeps
         // up without the user thinking about refreshing.
@@ -92,7 +109,9 @@ public final class AppModel: ObservableObject {
                                mapping: TierMapping = TierMapping(),
                                problems: ResolvedMapping? = nil,
                                access: Access = .granted,
-                               showingSettings: Bool = false) -> AppModel {
+                               showingSettings: Bool = false,
+                               holdStyle: HoldWording.Style = .options,
+                               usesWeaker: Bool = true) -> AppModel {
         let throwaway = UserDefaults(suiteName: "io.w-labs.studio-manager.preview") ?? .standard
         let model = AppModel(store: EKEventStore(),
                              mappingStore: TierMappingStore(defaults: throwaway),
@@ -105,12 +124,29 @@ public final class AppModel: ObservableObject {
         model.days = days
         model.lastRefreshed = Date()
         model.showingSettings = showingSettings
+        model.holdStyle = holdStyle
+        model.usesWeakerFlag = usesWeaker
         return model
     }
 
     /// Tiers with no calendar behind them. An empty tier looks exactly like a
     /// free day, so this is surfaced rather than left to be discovered.
-    var unmappedTiers: [CalendarTier] { mapping.unmappedTiers }
+    var unmappedTiers: [CalendarTier] { mapping.unmappedTiers(holds) }
+
+    /// What holds are called, and whether the weaker one is in use.
+    var holds: HoldWording {
+        HoldWording.resolve(style: holdStyle, usesWeakerFlag: usesWeakerFlag, mapping: mapping)
+    }
+
+    /// Turning the weaker hold off is refused while it has a calendar, so a
+    /// calendar in use is never dropped without being seen. The checkbox is
+    /// disabled then too; this is the backstop.
+    func setUsesWeaker(_ on: Bool) {
+        guard on || mapping[.secondOption].isEmpty else { return }
+        mappingStore.saveUsesWeakerHold(on)
+        usesWeakerFlag = on
+        refresh()
+    }
 
     /// Nothing with a tier empty. Those days would read as free with nothing
     /// behind them, and with every tier empty the whole list would be green.
@@ -122,7 +158,7 @@ public final class AppModel: ObservableObject {
     /// What the panel says when `daysToShow` is empty.
     var emptyMessage: String {
         if unmappedTiers.isEmpty { return "Nothing in this range." }
-        let names = unmappedTiers.map(\.displayName).joined(separator: ", ")
+        let names = unmappedTiers.map(holds.tierName).joined(separator: ", ")
         return "No calendar chosen for: \(names). Availability can't be worked out until there is one."
     }
 
@@ -176,6 +212,7 @@ public final class AppModel: ObservableObject {
     private func persist(_ m: TierMapping) {
         mapping = m
         mappingStore.save(m)
+        usesWeakerFlag = mappingStore.loadUsesWeakerHold()
         refresh()
     }
 
@@ -196,7 +233,8 @@ public final class AppModel: ObservableObject {
 
             let calendar = Calendar.current
             let range = preset.range(from: now(), calendar: calendar)
-            days = try AvailabilityReader(source: makeEventSource(resolved), calendar: calendar)
+            days = try AvailabilityReader(source: makeEventSource(resolved), calendar: calendar,
+                                          holds: holds)
                 .days(from: range.start, through: range.end, includeWeekends: includeWeekends)
             lastRefreshed = now()
         } catch {

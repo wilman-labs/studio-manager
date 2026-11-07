@@ -90,4 +90,33 @@ final class OwnerNameTests: XCTestCase {
         s.saveOwnerName("Pat Example")
         XCTAssertEqual(s.load(), m)
     }
+
+    // MARK: - Hold wording
+
+    func testTheDescriptionsListTheStatusesInTheChosenWords() {
+        let pencils = OwnerName.Wording(name: nil, holds: HoldWording(style: .pencils, usesWeaker: true))
+        XCTAssertTrue(pencils.getAvailability.contains("Unavailable (heavy pencil)"))
+        XCTAssertTrue(pencils.getAvailability.contains("Available (light pencil)"))
+        XCTAssertTrue(pencils.findFreeDays.contains("Available (light pencil)"))
+        XCTAssertTrue(pencils.instructions.contains("pencilled"))
+        for text in [pencils.instructions, pencils.getAvailability, pencils.findFreeDays] {
+            XCTAssertFalse(text.contains("option"), text)
+        }
+    }
+
+    func testOneKindOfHoldMentionsNoSecond() {
+        let one = OwnerName.Wording(name: nil, holds: HoldWording(style: .options, usesWeaker: false))
+        XCTAssertTrue(one.getAvailability.contains("Unavailable (optioned)"))
+        for text in [one.instructions, one.getAvailability, one.findFreeDays] {
+            XCTAssertFalse(text.contains("2nd"), text)
+            XCTAssertFalse(text.contains("1st"), text)
+        }
+    }
+
+    func testTheStandardWordingStillListsBothOptions() {
+        let w = OwnerName.Wording(name: nil)
+        XCTAssertTrue(w.getAvailability.contains("Unavailable (1st optioned)"))
+        XCTAssertTrue(w.getAvailability.contains("Available (2nd optioned)"))
+        XCTAssertTrue(w.findFreeDays.contains("2nd optioned"))
+    }
 }

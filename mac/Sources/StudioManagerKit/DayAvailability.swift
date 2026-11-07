@@ -26,11 +26,15 @@ public struct DayAvailability: Equatable, Sendable {
     public let kind: Kind
     /// All events on the day, for the reference-only notes section.
     public let events: [StudioEvent]
+    /// What holds are called. Carried with the day so every label, wherever it
+    /// is read, uses the same words.
+    public let holds: HoldWording
 
-    public init(date: Date, kind: Kind, events: [StudioEvent]) {
+    public init(date: Date, kind: Kind, events: [StudioEvent], holds: HoldWording = .standard) {
         self.date = date
         self.kind = kind
         self.events = events
+        self.holds = holds
     }
 
     /// The full label, private detail included. Nothing ships this today; it
@@ -38,9 +42,9 @@ public struct DayAvailability: Equatable, Sendable {
     public var gridLabel: String {
         switch kind {
         case .confirmed:               return "Unavailable (Confirmed)"
-        case .firstOption:             return "Unavailable (1st optioned)"
+        case .firstOption:             return holds.strongerLabel
         case .personalBlock(let names): return "Unavailable (Personal: \(names.joined(separator: "; ")))"
-        case .secondOption:            return "Available (2nd optioned)"
+        case .secondOption:            return holds.weakerLabel
         case .availableWithNote(let names): return "Available (Note: \(names.joined(separator: "; ")))"
         case .available:               return "Available"
         }
@@ -51,8 +55,8 @@ public struct DayAvailability: Equatable, Sendable {
     /// plans never are: a confirmed job reads as a plain "Unavailable".
     public var clientLabel: String {
         switch kind {
-        case .firstOption:  return "Unavailable (1st optioned)"
-        case .secondOption: return "Available (2nd optioned)"
+        case .firstOption:  return holds.strongerLabel
+        case .secondOption: return holds.weakerLabel
         case .confirmed, .personalBlock: return "Unavailable"
         case .available, .availableWithNote: return "Available"
         }
@@ -74,7 +78,7 @@ public struct DayAvailability: Equatable, Sendable {
 
     /// What's actually on, for your eyes only.
     public var note: String {
-        events.map { "\(Self.kindWord($0.tier)): \($0.title)" }.joined(separator: "; ")
+        events.map { "\(holds.tierName($0.tier)): \($0.title)" }.joined(separator: "; ")
     }
 
     /// The date format shared by the panel and the copied text, for example
@@ -87,14 +91,5 @@ public struct DayAvailability: Equatable, Sendable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "EEE d MMM"
         return formatter
-    }
-
-    private static func kindWord(_ tier: CalendarTier) -> String {
-        switch tier {
-        case .confirmed:    return "Confirmed"
-        case .firstOption:  return "1st option"
-        case .secondOption: return "2nd option"
-        case .personal:     return "Personal"
-        }
     }
 }

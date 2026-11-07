@@ -44,9 +44,9 @@ func check<V: View>(_ name: String, _ view: V, minHeight: CGFloat) -> Bool {
 /// cannot see crowding, clipping or an overlap, and this project has shipped
 /// all three.
 @MainActor
-func writePNG<V: View>(_ view: V, to url: URL) {
+func writePNG<V: View>(_ view: V, to url: URL, height: CGFloat = RootView.panelHeight) {
     let host = NSHostingView(rootView: AnyView(view))
-    host.frame = CGRect(x: 0, y: 0, width: RootView.panelWidth, height: RootView.panelHeight)
+    host.frame = CGRect(x: 0, y: 0, width: RootView.panelWidth, height: height)
     host.layoutSubtreeIfNeeded()
     guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
     host.cacheDisplay(in: host.bounds, to: rep)
@@ -133,6 +133,38 @@ func run() -> Int32 {
             .background(Color(nsColor: .windowBackgroundColor))
             .environmentObject(AppModel.preview(calendars: calendars, mapping: mapped)),
                  to: dir.appendingPathComponent("assistant-name.png"))
+
+        // Holds. Settings drawn taller than the panel so the whole scroll
+        // content is in one picture; the panel itself scrolls.
+        var oneHold = mapped
+        oneHold.unassign(identifier: calendars.first { $0.title == "2nd Options" }!.id)
+        let tall = { (model: AppModel, name: String) in
+            writePNG(MappingView()
+                .frame(width: RootView.panelWidth, height: 900)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environmentObject(model),
+                     to: dir.appendingPathComponent(name), height: 900)
+        }
+        tall(AppModel.preview(calendars: calendars, mapping: mapped, showingSettings: true),
+             "holds-options-both.png")
+        tall(AppModel.preview(calendars: calendars, mapping: oneHold, showingSettings: true,
+                              holdStyle: .pencils, usesWeaker: false),
+             "holds-pencils-one.png")
+        tall(AppModel.preview(calendars: calendars, mapping: oneHold, showingSettings: true,
+                              holdStyle: .pencils, usesWeaker: true),
+             "holds-pencils-weaker-empty.png")
+        let pencilled = StudioEvent(
+            title: "Contoso hold", tier: .firstOption,
+            start: cal.date(byAdding: .day, value: 3, to: cal.date(bySettingHour: 9, minute: 0, second: 0, of: today)!)!,
+            end: cal.date(byAdding: .day, value: 3, to: cal.date(bySettingHour: 18, minute: 0, second: 0, of: today)!)!)
+        let pencilDays = AvailabilityEngine(rules: .default, calendar: cal,
+                                            holds: HoldWording(style: .pencils, usesWeaker: false))
+            .days(from: today, through: cal.date(byAdding: .day, value: 13, to: today)!,
+                  events: events + [pencilled])
+        writePNG(RootView().environmentObject(
+            AppModel.preview(days: pencilDays, calendars: calendars, mapping: oneHold,
+                             holdStyle: .pencils, usesWeaker: false)),
+                 to: dir.appendingPathComponent("availability-pencils.png"))
         return 0
     }
 

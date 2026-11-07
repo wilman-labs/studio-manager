@@ -285,3 +285,6 @@ mac/.swiftpm/
 *.xcuserstate
 xcuserdata/
 mac/build/
+
+# Release zips made for handing the app on
+*.zip

@@ -30,7 +30,7 @@ final class AvailabilityReaderTests: XCTestCase {
 
     func testLooksADayBeforeAndTwoAfterTheRange() throws {
         let source = RecordingSource()
-        _ = try AvailabilityReader(source: source, calendar: cal)
+        _ = try AvailabilityReader(source: source, calendar: cal, holds: .standard)
             .days(from: d(2026, 11, 2), through: d(2026, 11, 6), includeWeekends: false)
         XCTAssertEqual(source.window?.from, d(2026, 11, 1))
         XCTAssertEqual(source.window?.to, d(2026, 11, 8))
@@ -40,13 +40,13 @@ final class AvailabilityReaderTests: XCTestCase {
         let source = RecordingSource()
         source.events = [StudioEvent(title: "Long job", tier: .confirmed,
                                      start: d(2026, 10, 30, 9), end: d(2026, 11, 3, 18))]
-        let days = try AvailabilityReader(source: source, calendar: cal)
+        let days = try AvailabilityReader(source: source, calendar: cal, holds: .standard)
             .days(from: d(2026, 11, 2), through: d(2026, 11, 4), includeWeekends: false)
         XCTAssertEqual(days.map(\.kind), [.confirmed, .confirmed, .available])
     }
 
     func testWeekendsFollowTheRequest() throws {
-        let reader = AvailabilityReader(source: RecordingSource(), calendar: cal)
+        let reader = AvailabilityReader(source: RecordingSource(), calendar: cal, holds: .standard)
         // Fri 6 Nov to Mon 9 Nov 2026.
         let without = try reader.days(from: d(2026, 11, 6), through: d(2026, 11, 9), includeWeekends: false)
         let with = try reader.days(from: d(2026, 11, 6), through: d(2026, 11, 9), includeWeekends: true)
@@ -56,7 +56,7 @@ final class AvailabilityReaderTests: XCTestCase {
 
     func testASourceFailureIsNotSwallowed() {
         // Swallowing this would answer from no events, which reads as free.
-        XCTAssertThrowsError(try AvailabilityReader(source: Failing(), calendar: cal)
+        XCTAssertThrowsError(try AvailabilityReader(source: Failing(), calendar: cal, holds: .standard)
             .days(from: d(2026, 11, 2), through: d(2026, 11, 6), includeWeekends: false))
     }
 }

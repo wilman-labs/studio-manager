@@ -8,10 +8,14 @@ import Foundation
 public struct AvailabilityEngine {
     public var rules: AvailabilityRules
     public var calendar: Calendar
+    /// Only words: which tier wins a day never depends on what it is called.
+    public var holds: HoldWording
 
-    public init(rules: AvailabilityRules = .default, calendar: Calendar = .current) {
+    public init(rules: AvailabilityRules = .default, calendar: Calendar = .current,
+                holds: HoldWording = .standard) {
         self.rules = rules
         self.calendar = calendar
+        self.holds = holds
     }
 
     /// One entry per day in the range, inclusive, leaving out weekends unless
@@ -106,6 +110,6 @@ public struct AvailabilityEngine {
             kind = .available
         }
 
-        return DayAvailability(date: day, kind: kind, events: events)
+        return DayAvailability(date: day, kind: kind, events: events, holds: holds)
     }
 }

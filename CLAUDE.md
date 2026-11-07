@@ -69,7 +69,7 @@ With a mapped calendar missing, nothing goes out to anyone. The server refuses
 (`AppModel.canCopy`). The panel still shows the days under a warning, since that
 view is only for David. A healed calendar blocks neither.
 
-A tier with no calendar is stricter. The main panel shows a message and a Choose
+A required tier with no calendar is stricter. The main panel shows a message and a Choose
 calendars button instead of days (`AppModel.daysToShow`), with copying off. The
 app always opens there, first run included, so settings is only ever reached from
 it: its button reads Back while a tier is empty and Done otherwise. Quit lives on
@@ -91,6 +91,15 @@ plain personal note.
 | 2nd option | Available (2nd optioned) | Available (2nd optioned) | yellow | yellow |
 | Short personal event | Available (Note: name) | Available | green | green |
 | Nothing | Available | Available | green | green |
+
+The table is in the default words. `HoldWording` holds every tier name and
+hold label, for options and pencils and for one or two kinds of hold, and
+nothing else spells them. Pencils read "Unavailable (heavy pencil)" and
+"Available (light pencil)". With the weaker hold off, the stronger one reads
+"Unavailable (optioned)" or "Unavailable (pencilled)": no "1st" inviting a
+client to ask for a 2nd. `AvailabilityReader` stamps the wording on each
+`DayAvailability`, so the panel, the email and the server can't word a day
+differently. It never changes which tier wins a day.
 
 Working days are Monday to Friday; weekends appear only when asked for.
 
@@ -160,6 +169,14 @@ The flag is stored on the binding, so it survives a restart and still shows when
 the server made the match. Bindings saved before accounts were recorded pick one
 up the next time the calendar is found.
 
+The same suite holds the hold words (`holdStyle`) and whether the weaker hold
+is used (`usesWeakerHold`). That is off until ticked, offered once the stronger
+tier has a calendar, and the weaker tier is required only while it is on. A
+calendar in the weaker tier turns it on whatever the flag says, saving one sets
+the flag, and the checkbox is locked while it has one. So removing that
+calendar leaves the tier flagged empty rather than quietly dropping it, and a
+mapping from before the setting existed is treated the same way.
+
 Only `TierMappingStore.shared` opens that suite, so tests and `layoutcheck`
 never touch the real mapping. The adoption of the suite used before the rename to
 W-Labs identifiers was removed in 0.4.1, once the mapping had moved.
@@ -217,8 +234,10 @@ Tools are `get_availability(start, days, include_weekends)` and
 sits beside them. The instructions and tool descriptions name whoever is set
 under "MCP assistants" in settings, or "the user" if nobody is
 (`OwnerName`). Nothing names David in code, so a copy given away doesn't either.
-The server reads the name at launch, so a change shows when the client next
-starts it. The synthetic run never reads it.
+The server reads the name, and the status words the descriptions list, at
+launch, so a change shows there when the client next starts it. The statuses in
+each answer are worded from the settings at the time of asking. The synthetic
+run reads none of it and answers in the default words.
 
 Point a client at `/Applications/Studio Manager.app/Contents/MacOS/smcp`.
 **Merge** that into a client config rather than replacing the file.

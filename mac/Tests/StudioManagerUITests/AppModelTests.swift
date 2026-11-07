@@ -278,9 +278,9 @@ final class AppModelTests: XCTestCase {
         model.unassign(identifier: bookings.id)
         model.unassign(identifier: diary.id)
 
-        XCTAssertTrue(model.emptyMessage.contains(CalendarTier.confirmed.displayName))
-        XCTAssertTrue(model.emptyMessage.contains(CalendarTier.personal.displayName))
-        XCTAssertFalse(model.emptyMessage.contains(CalendarTier.firstOption.displayName))
+        XCTAssertTrue(model.emptyMessage.contains("Confirmed"))
+        XCTAssertTrue(model.emptyMessage.contains("Personal"))
+        XCTAssertFalse(model.emptyMessage.contains("1st option"))
     }
 
     func testDaysComeBackOnceEveryTierHasACalendar() throws {
@@ -380,5 +380,85 @@ final class AppModelTests: XCTestCase {
 
         XCTAssertTrue(model.days.isEmpty, "no calendars must not read as a free diary")
         XCTAssertEqual(model.errorText, CalendarAccessError.denied.localizedDescription)
+    }
+
+    // MARK: - Hold wording
+
+    private func model(mapping tiers: [(CalendarRef, CalendarTier)], events: [StudioEvent] = [],
+                       configure: (TierMappingStore) -> Void = { _ in }) throws -> AppModel {
+        let store = TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
+        var mapping = TierMapping()
+        for (ref, tier) in tiers { mapping.assign(ref, to: tier) }
+        store.save(mapping)
+        configure(store)
+        let model = AppModel(store: EKEventStore(), mappingStore: store,
+                             calendarSource: ChangingCalendars(all),
+                             makeEventSource: { _ in FakeEventSource(events: events) },
+                             access: .granted, now: { Clock().date })
+        model.refresh()
+        return model
+    }
+
+    private var withoutWeaker: [(CalendarRef, CalendarTier)] {
+        [(bookings, .confirmed), (first, .firstOption), (diary, .personal)]
+    }
+
+    func testOneKindOfHoldIsACompleteSetup() throws {
+        let model = try model(mapping: withoutWeaker)
+        XCTAssertFalse(model.holds.usesWeaker, "off unless asked for")
+        XCTAssertEqual(model.unmappedTiers, [])
+        XCTAssertFalse(model.daysToShow.isEmpty)
+        XCTAssertTrue(model.canCopy)
+    }
+
+    func testTickingTheWeakerHoldMakesItRequired() throws {
+        let model = try model(mapping: withoutWeaker)
+        model.setUsesWeaker(true)
+        XCTAssertEqual(model.unmappedTiers, [.secondOption])
+        XCTAssertFalse(model.canCopy)
+
+        model.setUsesWeaker(false)
+        XCTAssertEqual(model.unmappedTiers, [])
+    }
+
+    func testTheWeakerHoldCannotBeTurnedOffWhileItHasACalendar() throws {
+        let model = try model(mapping: withoutWeaker + [(second, .secondOption)])
+        model.setUsesWeaker(false)
+        XCTAssertTrue(model.holds.usesWeaker)
+        XCTAssertEqual(model.mapping[.secondOption].map(\.identifier), ["2"])
+
+        // Nor may the refusal be only skin deep: had "off" been saved, removing
+        // the calendar would now drop the tier without a warning.
+        model.unassign(identifier: second.id)
+        XCTAssertEqual(model.unmappedTiers, [.secondOption])
+    }
+
+    func testAnExistingWeakerCalendarStaysRequiredOnceRemoved() throws {
+        // A mapping saved before the setting existed: a 2nd option calendar and
+        // no flag. Removing that calendar must leave the tier flagged empty,
+        // not switch 2nd options off without a word.
+        let model = try model(mapping: withoutWeaker + [(second, .secondOption)]) {
+            $0.saveUsesWeakerHold(false)
+            UserDefaults(suiteName: self.suiteName)?.removeObject(forKey: TierMappingStore.usesWeakerHoldKey)
+        }
+        model.unassign(identifier: second.id)
+        XCTAssertEqual(model.unmappedTiers, [.secondOption])
+        XCTAssertFalse(model.canCopy)
+    }
+
+    func testPencilsReachThePanelAndTheCopy() throws {
+        let day = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 5, hour: 9))!
+        let held = StudioEvent(title: "Contoso hold", tier: .firstOption,
+                               start: day, end: day.addingTimeInterval(9 * 3600))
+        let model = try model(mapping: withoutWeaker, events: [held]) { $0.saveHoldStyle(.pencils) }
+        XCTAssertEqual(model.holdStyle, .pencils)
+
+        let row = try XCTUnwrap(model.daysToShow.first { $0.kind == .firstOption })
+        XCTAssertEqual(row.shortLabel, "Unavailable (pencilled)")
+        XCTAssertTrue(try XCTUnwrap(model.clientListText).contains("Unavailable (pencilled)"))
+
+        model.holdStyle = .options
+        XCTAssertTrue(try XCTUnwrap(model.clientListText).contains("Unavailable (optioned)"),
+                      "switching re-reads, so the copy can't be in the old words")
     }
 }

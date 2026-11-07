@@ -32,9 +32,9 @@ final class TierMappingTests: XCTestCase {
 
     func testUnmappedTiersReported() {
         var m = TierMapping()
-        XCTAssertEqual(m.unmappedTiers.count, 4)
+        XCTAssertEqual(m.unmappedTiers(.standard).count, 4)
         m.assign(ref("a", "Confirmed"), to: .confirmed)
-        XCTAssertEqual(m.unmappedTiers, [.firstOption, .secondOption, .personal])
+        XCTAssertEqual(m.unmappedTiers(.standard), [.firstOption, .secondOption, .personal])
     }
 
     func testUnassign() {
@@ -142,7 +142,7 @@ final class TierMappingTests: XCTestCase {
         let suite = "test-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        XCTAssertEqual(TierMappingStore(defaults: defaults).load().unmappedTiers.count, 4)
+        XCTAssertEqual(TierMappingStore(defaults: defaults).load().unmappedTiers(.standard).count, 4)
     }
 
     func testStoredJSONIsKeyedByTierName() throws {

@@ -30,29 +30,37 @@ public enum OwnerName {
         public let getAvailability: String
         public let findFreeDays: String
 
-        public init(name raw: String?) {
+        /// `holds` sets the status words the descriptions list, so an
+        /// assistant is told the same words the answers will use.
+        public init(name raw: String?, holds: HoldWording = .standard) {
             let who = OwnerName.clean(raw) ?? OwnerName.fallback
             instructions = """
                 Reports availability for \(who). It can say whether a \
-                day is free and whether it is optioned, and nothing else: event \
+                day is free and whether it is \(holds.heldWord), and nothing else: event \
                 names, clients and personal commitments are not available \
                 through this server and asking for them will not produce them. \
                 Dates and weekdays are computed here, so use the weekday given \
                 with each date rather than working it out.
                 """
+            let statuses = holds.usesWeaker
+                ? "Statuses are: Available; \(holds.weakerLabel), meaning bookable but "
+                    + "another client has a looser hold on it; Unavailable; and "
+                    + "\(holds.strongerLabel), meaning held for another client."
+                : "Statuses are: Available; Unavailable; and \(holds.strongerLabel), "
+                    + "meaning held for another client."
             getAvailability = """
                 Which days \(who) is free to take on work, over a date range. \
                 Returns one entry per working day with its weekday and status. \
-                Statuses are: Available; Available (2nd optioned), meaning \
-                bookable but another client has pencilled it; Unavailable; and \
-                Unavailable (1st optioned), meaning held for another client. \
+                \(statuses) \
                 Never returns what is in the diary, only whether a day is free.
                 """
+            let includes = holds.usesWeaker
+                ? " Includes days marked \(holds.weakerLabel), which are still bookable."
+                : ""
             findFreeDays = """
                 The next few days \(who) could take a booking, soonest \
                 first. Use this for "when is the next free day?" rather than \
-                fetching a range and filtering it. Includes days marked \
-                2nd optioned, which are still bookable.
+                fetching a range and filtering it.\(includes)
                 """
         }
     }

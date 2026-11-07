@@ -142,7 +142,7 @@ struct DayRow: View {
                 .frame(width: 92, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(day.kind.shortLabel)
+                Text(day.shortLabel)
                     .font(.callout)
                     .foregroundStyle(day.kind.isAvailable ? .primary : .secondary)
                 if !day.note.isEmpty {
@@ -172,15 +172,17 @@ extension DayAvailability.Kind {
         case .available:         return .green
         }
     }
+}
 
+extension DayAvailability {
     /// The row already shows the detail underneath, so the status itself stays
     /// short. The full wording is what gets copied.
     var shortLabel: String {
-        switch self {
+        switch kind {
         case .confirmed:         return "Unavailable"
-        case .firstOption:       return "Unavailable (1st optioned)"
+        case .firstOption:       return holds.strongerLabel
         case .personalBlock:     return "Unavailable (personal)"
-        case .secondOption:      return "Available (2nd optioned)"
+        case .secondOption:      return holds.weakerLabel
         case .availableWithNote: return "Available"
         case .available:         return "Available"
         }

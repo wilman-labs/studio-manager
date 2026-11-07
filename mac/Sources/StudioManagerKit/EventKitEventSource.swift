@@ -67,7 +67,8 @@ extension EventKitEventSource {
         }
         let available = (try? EventKitCalendarSource(store: store).calendars()) ?? []
         let (mapping, resolved) = mappingStore.reconcile(mappingStore.load(), against: available)
-        try AvailabilityService.requireComplete(mapping, resolved)
+        try AvailabilityService.requireComplete(mapping, resolved,
+                                                holds: mappingStore.holdWording(for: mapping))
         return EventKitEventSource(store: store, resolved: resolved)
     }
 }

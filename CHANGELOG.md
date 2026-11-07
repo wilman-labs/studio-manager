@@ -5,6 +5,26 @@ are MAJOR.MINOR.PATCH: bump PATCH for a fix, MINOR for something new or a change
 in behaviour, MAJOR for a change that breaks a saved mapping or an MCP client.
 The build number is the commit count, so it moves on its own.
 
+## 0.5.0, 7 November 2026
+
+### Added
+- Holds can be called options or pencils, picked in settings. The words change
+  everywhere a hold is named: settings, the panel, the email and the MCP
+  server. Pencils read "Unavailable (heavy pencil)" and "Available (light
+  pencil)".
+- The weaker hold is optional. It is offered once the stronger hold has a
+  calendar, and off it isn't required. With one kind of hold, a held day reads
+  "Unavailable (optioned)" or "Unavailable (pencilled)", with no rank to invite
+  a request for a 2nd.
+
+### Changed
+- The 2nd option caption no longer says "Pencilled", which would have steered
+  someone with only pencils into the weaker tier and sent their held days out
+  as available.
+- The MCP server words each answer from the current settings, so a change to
+  holds shows without restarting the client. The tool descriptions are still
+  read at launch.
+
 ## 0.4.1, 6 November 2026
 
 ### Fixed

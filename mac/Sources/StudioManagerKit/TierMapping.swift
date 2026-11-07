@@ -79,11 +79,8 @@ public struct TierMapping: Codable, Equatable, Sendable {
         CalendarTier.allCases.first { self[$0].contains { $0.identifier == ref.id } }
     }
 
-    /// Tiers with nothing mapped to them, so the UI can say which still needs a
-    /// calendar rather than refusing to start.
-    public var unmappedTiers: [CalendarTier] {
-        CalendarTier.allCases.filter { self[$0].isEmpty }
-    }
+    // Which tiers are still empty depends on whether the weaker hold is in
+    // use: see `unmappedTiers(_:)` beside `HoldWording`.
 }
 
 // MARK: - Resolving against what's actually on the machine
@@ -201,6 +198,7 @@ public struct TierMappingStore {
     public func save(_ mapping: TierMapping) {
         guard let data = try? JSONEncoder().encode(mapping) else { return }
         defaults.set(data, forKey: Self.defaultsKey)
+        recordWeakerInUse(mapping)
     }
 
     /// Resolves a mapping against the calendars on this Mac and saves any

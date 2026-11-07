@@ -6,7 +6,8 @@ import Foundation
 public struct AvailabilityService {
     public enum Failure: Error, LocalizedError, Equatable {
         case noCalendarAccess
-        case notConfigured([CalendarTier])
+        /// The tier names as the user's settings word them.
+        case notConfigured([String])
         case mappingBroken(missing: Int)
         case badDate(String)
         case beyondHorizon(lastDay: String)
@@ -18,8 +19,8 @@ public struct AvailabilityService {
             switch self {
             case .noCalendarAccess:
                 return "Studio Manager has no calendar access on this Mac. Open the app and grant it, then retry."
-            case .notConfigured(let tiers):
-                return "Studio Manager isn't set up yet: no calendar for \(tiers.map(\.displayName).joined(separator: ", ")). Open the app and finish the mapping."
+            case .notConfigured(let names):
+                return "Studio Manager isn't set up yet: no calendar for \(names.joined(separator: ", ")). Open the app and finish the mapping."
             case .mappingBroken(let missing):
                 return "A mapped calendar is missing (\(missing) of them), so availability would be wrong. Open the app and re-map."
             case .badDate(let raw):
@@ -38,14 +39,19 @@ public struct AvailabilityService {
     private let calendar: Calendar
     private let now: () -> Date
     private let makeSource: () throws -> any EventSource
+    private let holds: () -> HoldWording
 
     /// `makeSource` runs only once a request has been validated, so a malformed
-    /// date is refused without touching the calendars.
+    /// date is refused without touching the calendars. `holds` is read with
+    /// every answer, like the mapping, so a change in settings shows at once
+    /// and the server never words a day differently from the panel.
     public init(calendar: Calendar = .current,
                 now: @escaping () -> Date = { Date() },
+                holds: @escaping () -> HoldWording,
                 makeSource: @escaping () throws -> any EventSource) {
         self.calendar = calendar
         self.now = now
+        self.holds = holds
         self.makeSource = makeSource
     }
 
@@ -78,7 +84,8 @@ public struct AvailabilityService {
         let span = max(requested, 1)
         let end = min(calendar.date(byAdding: .day, value: span - 1, to: start) ?? start, lastDay)
 
-        return try AvailabilityReader(source: makeSource(), calendar: calendar)
+        let source = try makeSource()
+        return try AvailabilityReader(source: source, calendar: calendar, holds: holds())
             .days(from: start, through: end, includeWeekends: includeWeekends)
             .map { $0.publicProjection(calendar: calendar) }
     }
@@ -95,11 +102,12 @@ public struct AvailabilityService {
     /// Refuses rather than answering from a tier that has silently emptied. An
     /// empty tier looks exactly like a free day.
     public static func requireComplete(_ mapping: TierMapping,
-                                       _ resolved: ResolvedMapping) throws {
+                                       _ resolved: ResolvedMapping,
+                                       holds: HoldWording) throws {
         if !resolved.missing.isEmpty {
             throw Failure.mappingBroken(missing: resolved.missing.count)
         }
-        let unmapped = mapping.unmappedTiers
-        if !unmapped.isEmpty { throw Failure.notConfigured(unmapped) }
+        let unmapped = mapping.unmappedTiers(holds)
+        if !unmapped.isEmpty { throw Failure.notConfigured(unmapped.map(holds.tierName)) }
     }
 }

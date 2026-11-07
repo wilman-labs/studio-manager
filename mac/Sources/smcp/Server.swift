@@ -19,9 +19,10 @@ struct Server {
     /// nothing against the synthetic diary, which reads no calendar.
     private let prepare: () async -> Void
 
-    init(service: AvailabilityService, ownerName: String?, prepare: @escaping () async -> Void) {
+    init(service: AvailabilityService, ownerName: String?, holds: HoldWording,
+         prepare: @escaping () async -> Void) {
         self.service = service
-        self.wording = OwnerName.Wording(name: ownerName)
+        self.wording = OwnerName.Wording(name: ownerName, holds: holds)
         self.prepare = prepare
     }
 

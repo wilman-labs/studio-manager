@@ -13,6 +13,7 @@ public struct MappingView: View {
             HStack {
                 Text("Calendars").font(.headline)
                 Spacer()
+                HoldStylePicker()
                 if model.unmappedTiers.isEmpty {
                     Button("Done") { model.showingSettings = false }
                         .keyboardShortcut(.defaultAction)
@@ -43,9 +44,13 @@ public struct MappingView: View {
             // the tier sections do overflow.
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(CalendarTier.allCases, id: \.self) { tier in
-                        TierSection(tier: tier)
+                    TierSection(tier: .confirmed)
+                    TierSection(tier: .firstOption)
+                    WeakerHoldToggle()
+                    if model.holds.usesWeaker {
+                        TierSection(tier: .secondOption)
                     }
+                    TierSection(tier: .personal)
                     AssistantNameSection()
                 }
                 .padding(12)
@@ -91,14 +96,14 @@ struct TierSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(tier.displayName).font(.subheadline).bold()
+                Text(model.holds.tierName(tier)).font(.subheadline).bold()
                 if assigned.isEmpty {
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
             }
-            Text(tier.explanation)
+            Text(model.holds.explanation(tier))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -146,6 +151,52 @@ struct TierSection: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+        }
+    }
+}
+
+/// Options or pencils, in the header. It renames every hold on the screen
+/// below it, so it sits above all of them rather than among them.
+struct HoldStylePicker: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        Picker("Holds", selection: $model.holdStyle) {
+            ForEach(HoldWording.Style.allCases) { style in
+                Text(style.title).tag(style)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("What clients see a held date called")
+    }
+}
+
+/// Offered once the stronger hold has a calendar, so someone with one kind of
+/// hold is never asked about a second. Locked on while the weaker hold has a
+/// calendar: turning it off then would drop that calendar out of sight.
+struct WeakerHoldToggle: View {
+    @EnvironmentObject private var model: AppModel
+
+    private var locked: Bool { !model.mapping[.secondOption].isEmpty }
+
+    var body: some View {
+        if !model.mapping[.firstOption].isEmpty || model.holds.usesWeaker {
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle(model.holds.weakerToggleTitle, isOn: Binding(
+                    get: { model.holds.usesWeaker },
+                    set: { model.setUsesWeaker($0) }
+                ))
+                .toggleStyle(.checkbox)
+                .font(.callout)
+                .disabled(locked)
+                if locked {
+                    Text("Remove its calendar to turn this off.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

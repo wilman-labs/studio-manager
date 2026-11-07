@@ -9,10 +9,14 @@ import Foundation
 public struct AvailabilityReader {
     private let source: any EventSource
     private let calendar: Calendar
+    private let holds: HoldWording
 
-    public init(source: any EventSource, calendar: Calendar = .current) {
+    /// No default for `holds`: a caller that forgot it would label days in
+    /// words other than the ones chosen in settings.
+    public init(source: any EventSource, calendar: Calendar = .current, holds: HoldWording) {
         self.source = source
         self.calendar = calendar
+        self.holds = holds
     }
 
     public func days(from start: Date, through end: Date,
@@ -24,7 +28,7 @@ public struct AvailabilityReader {
             to: calendar.date(byAdding: .day, value: 2, to: end) ?? end
         )
         return AvailabilityEngine(rules: AvailabilityRules(includeWeekends: includeWeekends),
-                                  calendar: calendar)
+                                  calendar: calendar, holds: holds)
             .days(from: start, through: end, events: events)
     }
 }

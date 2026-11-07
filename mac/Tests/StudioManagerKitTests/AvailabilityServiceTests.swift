@@ -30,7 +30,7 @@ final class AvailabilityServiceTests: XCTestCase {
 
     private func service(events: [StudioEvent]? = nil) -> AvailabilityService {
         let source = FakeEventSource(events: events ?? diary)
-        return AvailabilityService(calendar: cal, now: { [now] in now }, makeSource: { source })
+        return AvailabilityService(calendar: cal, now: { [now] in now }, holds: { .standard }, makeSource: { source })
     }
 
     // MARK: - Range handling
@@ -77,7 +77,7 @@ final class AvailabilityServiceTests: XCTestCase {
 
     func testAStartBeyondTheHorizonIsRefusedBeforeTheCalendarsAreTouched() {
         var sourceWasMade = false
-        let service = AvailabilityService(calendar: cal, now: { [now] in now }, makeSource: {
+        let service = AvailabilityService(calendar: cal, now: { [now] in now }, holds: { .standard }, makeSource: {
             sourceWasMade = true
             return FakeEventSource(events: [])
         })
@@ -92,7 +92,7 @@ final class AvailabilityServiceTests: XCTestCase {
 
     func testAMalformedDateIsRefusedBeforeTheCalendarsAreTouched() {
         var sourceWasMade = false
-        let service = AvailabilityService(calendar: cal, now: { [now] in now }, makeSource: {
+        let service = AvailabilityService(calendar: cal, now: { [now] in now }, holds: { .standard }, makeSource: {
             sourceWasMade = true
             return FakeEventSource(events: [])
         })
@@ -127,7 +127,7 @@ final class AvailabilityServiceTests: XCTestCase {
     }
 
     func testARefusalFromTheSourceReachesTheCaller() {
-        let service = AvailabilityService(calendar: cal, now: { [now] in now }, makeSource: {
+        let service = AvailabilityService(calendar: cal, now: { [now] in now }, holds: { .standard }, makeSource: {
             throw AvailabilityService.Failure.noCalendarAccess
         })
         XCTAssertThrowsError(try service.freeDays(count: 1, fromISO: nil, includeWeekends: false)) {
@@ -156,21 +156,21 @@ final class AvailabilityServiceTests: XCTestCase {
 
     func testACompleteMappingIsAccepted() throws {
         let (mapping, resolved) = fullMapping.resolve(against: allCalendars)
-        XCTAssertNoThrow(try AvailabilityService.requireComplete(mapping, resolved))
+        XCTAssertNoThrow(try AvailabilityService.requireComplete(mapping, resolved, holds: .standard))
     }
 
     func testAnUnmappedTierIsRefused() {
         var m = fullMapping
         m.unassign(identifier: "2")
         let (mapping, resolved) = m.resolve(against: allCalendars)
-        XCTAssertThrowsError(try AvailabilityService.requireComplete(mapping, resolved)) {
-            XCTAssertEqual($0 as? AvailabilityService.Failure, .notConfigured([.secondOption]))
+        XCTAssertThrowsError(try AvailabilityService.requireComplete(mapping, resolved, holds: .standard)) {
+            XCTAssertEqual($0 as? AvailabilityService.Failure, .notConfigured(["2nd option"]))
         }
     }
 
     func testAMissingCalendarIsRefusedWithoutNamingIt() {
         let (mapping, resolved) = fullMapping.resolve(against: allCalendars.filter { $0.id != "p" })
-        XCTAssertThrowsError(try AvailabilityService.requireComplete(mapping, resolved)) { error in
+        XCTAssertThrowsError(try AvailabilityService.requireComplete(mapping, resolved, holds: .standard)) { error in
             XCTAssertEqual(error as? AvailabilityService.Failure, .mappingBroken(missing: 1))
             XCTAssertFalse(error.localizedDescription.contains("Private Diary"),
                            "this message reaches the caller")
@@ -182,7 +182,7 @@ final class AvailabilityServiceTests: XCTestCase {
         let moved = allCalendars.map { $0.id == "p" ? ref("p2", "Private Diary") : $0 }
         let (mapping, resolved) = fullMapping.resolve(against: moved)
         XCTAssertEqual(resolved.healed.count, 1)
-        XCTAssertNoThrow(try AvailabilityService.requireComplete(mapping, resolved))
+        XCTAssertNoThrow(try AvailabilityService.requireComplete(mapping, resolved, holds: .standard))
     }
 
     // MARK: - Date parsing

@@ -17,15 +17,21 @@ let store = EKEventStore()
 let server: Server
 if SyntheticDiary.isEnabled {
     // No name either: the synthetic run reads nothing of the real setup.
-    server = Server(service: AvailabilityService(makeSource: { SyntheticDiary.source() }),
+    server = Server(service: AvailabilityService(holds: { .standard },
+                                                 makeSource: { SyntheticDiary.source() }),
                     ownerName: nil,
+                    holds: .standard,
                     prepare: {})
 } else {
     server = Server(
-        service: AvailabilityService(makeSource: {
-            try EventKitEventSource.forAnswering(store: store, mappingStore: .shared)
-        }),
+        service: AvailabilityService(
+            holds: { TierMappingStore.shared.holdWording(for: TierMappingStore.shared.load()) },
+            makeSource: { try EventKitEventSource.forAnswering(store: store, mappingStore: .shared) }
+        ),
         ownerName: TierMappingStore.shared.loadOwnerName(),
+        // The tool descriptions are fixed at launch, like the name. The
+        // statuses themselves are worded fresh with every answer.
+        holds: TierMappingStore.shared.holdWording(for: TierMappingStore.shared.load()),
         prepare: {
             if EKEventStore.authorizationStatus(for: .event) == .notDetermined {
                 _ = try? await EventKitCalendarSource(store: store).requestAccess()
