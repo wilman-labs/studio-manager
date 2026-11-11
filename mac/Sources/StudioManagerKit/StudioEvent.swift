@@ -12,15 +12,69 @@ public struct StudioEvent: Hashable, Sendable {
     public var isAllDay: Bool
     /// The event's own Busy/Free setting. Free never decides a day's status.
     public var busyState: EventBusyState
+    /// Where the event lives in Calendar.app, so the panel can open it. Stays
+    /// in the app: `PublicDay` has no field it could travel in.
+    public var link: EventLink?
 
     public init(title: String, tier: CalendarTier, start: Date, end: Date,
-                isAllDay: Bool = false, busyState: EventBusyState = .unspecified) {
+                isAllDay: Bool = false, busyState: EventBusyState = .unspecified,
+                link: EventLink? = nil) {
         self.title = title
         self.tier = tier
         self.start = start
         self.end = end
         self.isAllDay = isAllDay
         self.busyState = busyState
+        self.link = link
+    }
+}
+
+extension StudioEvent {
+    /// How far into a series an occurrence can be and still be a link.
+    public static let repeatLinkWindowDays = 14
+
+    /// Whether clicking this event can show it in Calendar.app, selected. Only
+    /// these are links in the panel; the rest are plain text, and their date
+    /// opens the day.
+    ///
+    /// A one-off event, yes. A repeating one only within
+    /// `repeatLinkWindowDays` of the series' first occurrence, because `show`
+    /// can only go there: within the window that's close to the one clicked,
+    /// beyond it the jump can be years. Not with the series' start unknown,
+    /// which includes a moved occurrence.
+    public func opensInCalendar(calendar: Calendar) -> Bool {
+        guard let link else { return false }
+        guard link.isRepeating else { return true }
+        guard let seriesStart = link.seriesStart,
+              let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: seriesStart),
+                                                 to: calendar.startOfDay(for: start)).day
+        else { return false }
+        return (0...Self.repeatLinkWindowDays).contains(days)
+    }
+}
+
+/// Enough to find an event again in Calendar.app.
+public struct EventLink: Hashable, Sendable {
+    /// EventKit's `calendarItemExternalIdentifier`, the iCalendar UID, which
+    /// is what Calendar.app's scripting calls an event's id.
+    public var externalIdentifier: String
+    /// EventKit's `calendarIdentifier`, the same key Calendar.app's scripting
+    /// uses for a calendar's id.
+    public var calendarIdentifier: String
+    /// Calendar.app's scripting reaches a repeating event only as a series:
+    /// `show` goes to its first occurrence and selects it there. It can't
+    /// select the one on a given day.
+    public var isRepeating: Bool
+    /// When a repeating event's first occurrence starts, which is where `show`
+    /// goes. Nil when unknown, and for a moved occurrence.
+    public var seriesStart: Date?
+
+    public init(externalIdentifier: String, calendarIdentifier: String,
+                isRepeating: Bool = false, seriesStart: Date? = nil) {
+        self.externalIdentifier = externalIdentifier
+        self.calendarIdentifier = calendarIdentifier
+        self.isRepeating = isRepeating
+        self.seriesStart = seriesStart
     }
 }
 

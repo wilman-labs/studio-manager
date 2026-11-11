@@ -5,6 +5,17 @@ are MAJOR.MINOR.PATCH: bump PATCH for a fix, MINOR for something new or a change
 in behaviour, MAJOR for a change that breaks a saved mapping or an MCP client.
 The build number is the commit count, so it moves on its own.
 
+## 0.6.0, 11 November 2026
+
+### Added
+- Clicking a one-off event in the panel opens it in Calendar.app, selected, on
+  the day clicked. A repeating event is a link only within two weeks of its
+  first occurrence, and opens there: Calendar.app can only reach the series,
+  and beyond that the jump could be years.
+- Clicking a date opens Calendar.app's day view on it.
+- Both need permission to control Calendar, asked the first time. Refused,
+  Calendar.app still opens, as it was left.
+
 ## 0.5.0, 7 November 2026
 
 ### Added

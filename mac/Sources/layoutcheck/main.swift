@@ -72,9 +72,15 @@ func run() -> Int32 {
     }
 
     let events = [
+        // A link, then a repeating event, which shows as plain text.
         StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
                     start: cal.date(bySettingHour: 9, minute: 0, second: 0, of: today)!,
-                    end: cal.date(bySettingHour: 18, minute: 0, second: 0, of: today)!),
+                    end: cal.date(bySettingHour: 18, minute: 0, second: 0, of: today)!,
+                    link: EventLink(externalIdentifier: "fabrikam", calendarIdentifier: "bookings")),
+        StudioEvent(title: "Weekly call", tier: .personal,
+                    start: cal.date(bySettingHour: 8, minute: 0, second: 0, of: today)!,
+                    end: cal.date(bySettingHour: 8, minute: 30, second: 0, of: today)!,
+                    link: EventLink(externalIdentifier: "weekly", calendarIdentifier: "diary", isRepeating: true)),
         StudioEvent(title: "Dentist", tier: .personal,
                     start: cal.date(byAdding: .day, value: 1, to: cal.date(bySettingHour: 10, minute: 0, second: 0, of: today)!)!,
                     end: cal.date(byAdding: .day, value: 1, to: cal.date(bySettingHour: 11, minute: 0, second: 0, of: today)!)!),

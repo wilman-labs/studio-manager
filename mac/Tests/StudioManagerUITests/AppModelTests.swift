@@ -461,4 +461,84 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(model.clientListText).contains("Unavailable (optioned)"),
                       "switching re-reads, so the copy can't be in the old words")
     }
+
+    // MARK: - Opening Calendar.app
+
+    private final class RecordingOpener: CalendarOpening {
+        var scripts: [String] = []
+        var activated = 0
+        var scriptsWork = true
+        func run(appleScript: String) -> Bool { scripts.append(appleScript); return scriptsWork }
+        func activateCalendar() { activated += 1 }
+    }
+
+    private func model(opener: RecordingOpener) throws -> AppModel {
+        AppModel(store: EKEventStore(),
+                 mappingStore: TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName))),
+                 calendarSource: ChangingCalendars(all),
+                 makeEventSource: { _ in FakeEventSource(events: []) },
+                 access: .granted, opener: opener)
+    }
+
+    private let thursday = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 5))!
+    private let friday = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 6))!
+
+    func testClickingAnEventShowsItOnTheDayClicked() throws {
+        let opener = RecordingOpener()
+        let link = EventLink(externalIdentifier: "uid-1", calendarIdentifier: "cal-1")
+        let twoDays = StudioEvent(title: "Contoso hold", tier: .firstOption, start: thursday,
+                                  end: Calendar.current.date(byAdding: .day, value: 2, to: thursday)!, link: link)
+        try model(opener: opener).open(twoDays, listedOn: friday)
+        XCTAssertEqual(opener.scripts, [CalendarLinks.showEventScript(twoDays, on: friday, calendar: .current)])
+        XCTAssertTrue(opener.scripts[0].contains("set day of d to 6"), "the row clicked, not the day the event starts")
+    }
+
+    func testAnEventWithNoLinkOpensTheDayItWasClickedOn() throws {
+        let opener = RecordingOpener()
+        let event = StudioEvent(title: "Trip", tier: .personal, start: thursday, end: friday)
+        try model(opener: opener).open(event, listedOn: friday)
+        XCTAssertEqual(opener.scripts, [CalendarLinks.showDayScript(friday, calendar: .current)])
+    }
+
+    func testARefusedScriptStillOpensCalendar() throws {
+        for open in [{ (m: AppModel) in m.openDay(self.thursday) },
+                     { (m: AppModel) in m.open(StudioEvent(title: "x", tier: .personal, start: self.thursday,
+                                                            end: self.friday,
+                                                            link: EventLink(externalIdentifier: "u", calendarIdentifier: "c")),
+                                                listedOn: self.thursday) }] {
+            let refused = RecordingOpener()
+            refused.scriptsWork = false
+            open(try model(opener: refused))
+            XCTAssertEqual(refused.activated, 1, "permission refused must not mean nothing happens")
+
+            let allowed = RecordingOpener()
+            open(try model(opener: allowed))
+            XCTAssertEqual(allowed.activated, 0)
+        }
+    }
+
+    func testOnlyEventsCalendarCanShowAreLinks() {
+        let oneOff = EventLink(externalIdentifier: "u1", calendarIdentifier: "c")
+        let repeating = EventLink(externalIdentifier: "u2", calendarIdentifier: "c", isRepeating: true,
+                                  seriesStart: Calendar.current.date(byAdding: .year, value: -2, to: thursday)!)
+        let events = [("Shoot", oneOff), ("Weekly", repeating), ("Unlinked", nil)].map {
+            StudioEvent(title: $0.0, tier: .personal, start: thursday, end: friday, link: $0.1)
+        }
+        let day = DayAvailability(date: thursday, kind: .available, events: events)
+        let note = DayRow.linkedNote(for: day)
+        XCTAssertEqual(String(note.characters), day.note, "linking doesn't change the words")
+        let linked = note.runs.compactMap { run in run.link.map { _ in String(note[run.range].characters) } }
+        XCTAssertEqual(linked, ["Personal: Shoot"])
+    }
+
+    func testANoteLinkFindsItsEvent() {
+        let events = ["Fabrikam editorial", "Dentist"].map {
+            StudioEvent(title: $0, tier: .personal, start: thursday, end: friday)
+        }
+        let day = DayAvailability(date: thursday, kind: .available, events: events)
+        XCTAssertEqual(DayRow.event(for: URL(string: "studiomanager://event/1")!, in: day)?.title, "Dentist")
+        XCTAssertNil(DayRow.event(for: URL(string: "studiomanager://event/2")!, in: day))
+        XCTAssertNil(DayRow.event(for: URL(string: "https://event/1")!, in: day),
+                     "a real link in a title isn't taken for one of ours")
+    }
 }

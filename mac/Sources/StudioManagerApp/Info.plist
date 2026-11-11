@@ -26,6 +26,9 @@
     <true/>
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>Studio Manager reads the calendars you have subscribed in Calendar.app to work out which days you are free.</string>
+    <!-- Clicking a date shows that day in Calendar.app, which takes AppleScript. -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Studio Manager opens Calendar.app on the day you click.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright 2026 Wilman Laboratories Ltd</string>
 </dict>

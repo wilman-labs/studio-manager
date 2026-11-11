@@ -51,6 +51,7 @@ public final class AppModel: ObservableObject {
     private let makeEventSource: (ResolvedMapping) -> any EventSource
     private let mappingStore: TierMappingStore
     private let now: () -> Date
+    private let opener: CalendarOpening
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
     public convenience init() {
@@ -66,13 +67,15 @@ public final class AppModel: ObservableObject {
          calendarSource: any CalendarSource,
          makeEventSource: @escaping (ResolvedMapping) -> any EventSource,
          access: Access = .unknown,
-         now: @escaping () -> Date = { Date() }) {
+         now: @escaping () -> Date = { Date() },
+         opener: CalendarOpening = SystemCalendarOpener()) {
         self.store = store
         self.mappingStore = mappingStore
         self.calendarSource = calendarSource
         self.makeEventSource = makeEventSource
         self.access = access
         self.now = now
+        self.opener = opener
         mapping = mappingStore.load()
         ownerName = mappingStore.loadOwnerName()
         holdStyle = mappingStore.loadHoldStyle()
@@ -298,6 +301,24 @@ public final class AppModel: ObservableObject {
 
     func copyWithNotes() {
         copy(freshListWithNotes())
+    }
+
+    /// Opens an event in Calendar.app on the day it's listed under: the row
+    /// clicked, not the event's start, so an event spanning several days opens
+    /// on the one asked about.
+    func open(_ event: StudioEvent, listedOn day: Date) {
+        run(CalendarLinks.showEventScript(event, on: day, calendar: .current))
+    }
+
+    /// Calendar.app's day view on `day`.
+    func openDay(_ day: Date) {
+        run(CalendarLinks.showDayScript(day, calendar: .current))
+    }
+
+    /// If the script is refused, Calendar.app opens as it was left rather than
+    /// nothing happening.
+    private func run(_ script: String) {
+        if !opener.run(appleScript: script) { opener.activateCalendar() }
     }
 
     private func copy(_ text: String?) {

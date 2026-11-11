@@ -75,6 +75,50 @@ app always opens there, first run included, so settings is only ever reached fro
 it: its button reads Back while a tier is empty and Done otherwise. Quit lives on
 the main panel.
 
+## Opening Calendar.app
+
+Each date is a button that opens Calendar.app's day view on it. An event under
+a day is a link only if clicking it can show it selected
+(`StudioEvent.opensInCalendar`): a one-off event with both IDs, or an
+occurrence of a repeating one within 14 days of the series' first occurrence
+(`repeatLinkWindowDays`). That one opens at the first occurrence, which is all
+`show` can reach, so within the window it lands near the one clicked. The
+series' start comes from `EKEventStore.event(withIdentifier:)`, documented to
+return the first occurrence, looked up once per series. Later occurrences and
+moved ones are plain text; their date opens the day. Same layout as before:
+`DayAvailability.noteParts` is `note` one event at a time.
+
+Both go through AppleScript (`CalendarLinks`), which needs
+`NSAppleEventsUsageDescription` and asks once. Ad-hoc signing means a rebuild
+can ask again. A date runs `view calendar at` in day view. An event shows that
+day first, then `show event id <uid> of calendar id <calendar>` inside a
+`try`, so an event Calendar.app can't find still leaves you on the day. The day
+is the row clicked, not the day the event starts. The IDs are EventKit's
+`calendarItemExternalIdentifier` and `calendarIdentifier`, which Calendar's
+scripting uses as its ids. If the script is refused, Calendar.app opens as it
+was left rather than nothing happening.
+
+What was tried and why it isn't used, all seen in Calendar.app:
+
+- The undocumented `ical://ekevent/<id>?method=show` link opened an unrelated
+  date and showed nothing.
+- AppleScript reaches a repeating event only as a series. `show` goes to its
+  first occurrence, sometimes years back, and can't select the one on a given
+  day. Showing it and then the day left the previous selection highlighted,
+  which read as the wrong event. Hence the 14-day window.
+- Calendar.app ignores the time in `view calendar at` and has no scroll or
+  selection commands, so an event can't be scrolled into view.
+
+The IDs come from calendar feeds, which anyone can publish, so they are escaped
+into AppleScript strings (`CalendarLinks.quoted`). Unescaped, a test ID ran a
+shell command.
+
+The date is set from numbers with the day moved to 1 first: in AppleScript,
+31 Oct with its month set to November lands in December.
+
+The IDs live on `StudioEvent.link` and go nowhere else. The panel's links carry
+only the event's position in the row.
+
 ## Availability rules
 
 `AvailabilityEngine` settles every day. Its tests are the specification: change

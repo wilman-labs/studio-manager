@@ -78,7 +78,13 @@ public struct DayAvailability: Equatable, Sendable {
 
     /// What's actually on, for your eyes only.
     public var note: String {
-        events.map { "\(holds.tierName($0.tier)): \($0.title)" }.joined(separator: "; ")
+        noteParts.joined(separator: "; ")
+    }
+
+    /// `note` one event at a time, in `events` order, so the panel can make
+    /// each one a link without wording it differently.
+    public var noteParts: [String] {
+        events.map { "\(holds.tierName($0.tier)): \($0.title)" }
     }
 
     /// The date format shared by the panel and the copied text, for example

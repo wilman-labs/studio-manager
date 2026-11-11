@@ -127,6 +127,7 @@ public struct AvailabilityView: View {
 }
 
 struct DayRow: View {
+    @EnvironmentObject private var model: AppModel
     let day: DayAvailability
     let label: String
 
@@ -137,9 +138,12 @@ struct DayRow: View {
                 .frame(width: 8, height: 8)
                 .padding(.top, 4)
 
-            Text(label)
+            Button(label) { model.openDay(day.date) }
+                .buttonStyle(.plain)
                 .font(.system(.callout, design: .monospaced))
                 .frame(width: 92, alignment: .leading)
+                .help("Open this day in Calendar")
+                .pointingHandOnHover()
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(day.shortLabel)
@@ -148,16 +152,55 @@ struct DayRow: View {
                 if !day.note.isEmpty {
                     // No line limit. Truncating here hid the event that
                     // actually blocked the day behind an ellipsis.
-                    Text(day.note)
+                    Text(Self.linkedNote(for: day))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .environment(\.openURL, OpenURLAction { url in
+                            guard let event = Self.event(for: url, in: day) else { return .discarded }
+                            model.open(event, listedOn: day.date)
+                            return .handled
+                        })
                 }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+
+    /// The same words as `day.note`, with each event Calendar.app can show
+    /// made a link. The links only say which event in the row was clicked;
+    /// nothing about the event itself goes in them.
+    static func linkedNote(for day: DayAvailability) -> AttributedString {
+        var text = AttributedString()
+        for (index, part) in day.noteParts.enumerated() {
+            if index > 0 { text += AttributedString("; ") }
+            var piece = AttributedString(part)
+            if day.events[index].opensInCalendar(calendar: .current) {
+                piece.link = URL(string: "\(Self.linkScheme)://event/\(index)")
+            }
+            text += piece
+        }
+        return text
+    }
+
+    static let linkScheme = "studiomanager"
+
+    static func event(for url: URL, in day: DayAvailability) -> StudioEvent? {
+        guard url.scheme == linkScheme, url.host == "event",
+              let index = Int(url.lastPathComponent), day.events.indices.contains(index)
+        else { return nil }
+        return day.events[index]
+    }
+}
+
+private extension View {
+    /// A plain button gives no sign it can be clicked.
+    func pointingHandOnHover() -> some View {
+        onHover { inside in
+            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
     }
 }
 
