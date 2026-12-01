@@ -35,21 +35,39 @@ Mac.
 
 ### 1. Get Apple's developer tools
 
+Building needs Swift and git. Both come in one free install from Apple, the
+Command Line Tools. You don't need the full Xcode app, and you don't need an
+Apple account.
+
 Open Terminal (press ⌘ Space, type `Terminal`, press Return) and run:
 
 ```
 swift --version
 ```
 
-- **It prints `Swift version 6` or later.** You're set. Go to step 2.
+- **It prints `Swift version 6` or later.** You have both. Go to step 2.
+- **Neither is installed.** A dialog offers to install the command line
+  developer tools, or Terminal says `command not found`. Run:
+
+  ```
+  xcode-select --install
+  ```
+
+  Click **Install**, agree to the licence, and wait for it to finish. It's a
+  large download, so allow a while on a slow connection. Then check both:
+
+  ```
+  swift --version
+  git --version
+  ```
+
+  Each should print a version. If the dialog says the software isn't
+  available, update macOS first in System Settings → General → Software
+  Update, then try again.
 - **It prints an older version.** Update the tools in System Settings →
   General → Software Update, or update Xcode from the App Store. If you have
   Xcode installed and it still reports an old version, point Terminal at it:
   `sudo xcode-select -s /Applications/Xcode.app` (asks for your Mac password).
-- **A dialog offers to install the command line developer tools**, or it says
-  `command not found`. You don't need the full Xcode app. Run
-  `xcode-select --install`, click **Install**, agree to the licence, and wait
-  for it to finish. Then run `swift --version` again.
 
 ### 2. Download and build
 
@@ -165,7 +183,14 @@ so a diary with a hole in it is never sent out as free.
 ## Copy to clipboard
 
 Three buttons under **Copy to clipboard**, each confirmed in the footer once
-copied. For the fortnight pictured above:
+copied. With nothing to copy, the clipboard is left as it was. While a chosen
+calendar is missing, all three are off.
+
+<p align="center">
+  <img src="docs/images/buttons.png" width="340" alt="The panel footer in four states: ready; just copied, with a green tick and 'Copied: free days'; nothing free, with 'No free days to copy'; and with a calendar missing, the three buttons greyed out.">
+</p>
+
+For the fortnight pictured above:
 
 **Free days** copies only the days a client could book. A 2nd-optioned day is
 included, labelled as such:

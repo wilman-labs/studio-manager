@@ -67,6 +67,28 @@ func renderReadme(to dir: URL) {
                    size: MenuBarMockup.size,
                    to: dir.appendingPathComponent("menubar.png"))
 
+    // The footer in each state, stacked with a caption above each.
+    let withoutPersonal = calendars.filter { $0.title != "Personal" }
+    let footers: [(String, AppModel)] = [
+        ("Ready", model(false)),
+        ("Just copied", AppModel.preview(days: days, calendars: calendars, mapping: mapping,
+                                         copyConfirmation: "Copied: free days")),
+        ("Nothing free to copy", AppModel.preview(days: days, calendars: calendars, mapping: mapping,
+                                                  copyConfirmation: "No free days to copy", copied: false)),
+        ("A calendar missing: copying off",
+         AppModel.preview(days: days, calendars: withoutPersonal, mapping: mapping,
+                          problems: mapping.resolve(against: withoutPersonal).result)),
+    ]
+    let panels = footers.compactMap { caption, model in
+        bitmap(RootView().environmentObject(model),
+               size: CGSize(width: RootView.panelWidth, height: RootView.panelHeight)).map { (caption, $0) }
+    }
+    if let stacked = stackFooters(panels),
+       let data = stacked.representation(using: .png, properties: [:]) {
+        try? data.write(to: dir.appendingPathComponent("buttons.png"))
+        print("      wrote buttons.png")
+    }
+
     if let email = EmailBlock.build(days: days, calendar: cal) {
         try? email.write(to: dir.appendingPathComponent("email.txt"), atomically: true, encoding: .utf8)
         print("      wrote email.txt")
@@ -75,16 +97,53 @@ func renderReadme(to dir: URL) {
 
 /// Always light, so the README doesn't depend on the Mac that drew it.
 @MainActor
-private func writeReadmePNG<V: View>(_ view: V, size: CGSize, to url: URL) {
+private func bitmap<V: View>(_ view: V, size: CGSize) -> NSBitmapImageRep? {
     let host = NSHostingView(rootView: AnyView(view))
     host.appearance = NSAppearance(named: .aqua)
     host.frame = CGRect(origin: .zero, size: size)
     host.layoutSubtreeIfNeeded()
-    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
     host.cacheDisplay(in: host.bounds, to: rep)
-    guard let data = rep.representation(using: .png, properties: [:]) else { return }
+    return rep
+}
+
+@MainActor
+private func writeReadmePNG<V: View>(_ view: V, size: CGSize, to url: URL) {
+    guard let rep = bitmap(view, size: size),
+          let data = rep.representation(using: .png, properties: [:]) else { return }
     try? data.write(to: url)
     print("      wrote \(url.lastPathComponent)")
+}
+
+/// The bottom of each panel, the footer and the divider above it, under its
+/// caption. Worked in pixels, since the panels are drawn at the screen's scale.
+private func stackFooters(_ panels: [(String, NSBitmapImageRep)]) -> NSBitmapImageRep? {
+    guard let first = panels.first?.1 else { return nil }
+    let scale = CGFloat(first.pixelsWide) / RootView.panelWidth
+    let width = first.pixelsWide
+    let footer = Int(86 * scale), caption = Int(24 * scale)
+    let height = panels.count * (caption + footer)
+    guard let out = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+                                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                     isPlanar: false, colorSpaceName: .deviceRGB,
+                                     bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: out)
+    NSColor.white.setFill()
+    NSRect(x: 0, y: 0, width: width, height: height).fill()
+    for (i, (text, rep)) in panels.enumerated() {
+        let top = CGFloat(height - i * (caption + footer))
+        (text as NSString).draw(at: NSPoint(x: 8 * scale, y: top - CGFloat(caption) + 5 * scale),
+                                withAttributes: [.font: NSFont.boldSystemFont(ofSize: 11 * scale),
+                                                 .foregroundColor: NSColor.darkGray])
+        let image = NSImage(size: NSSize(width: rep.pixelsWide, height: rep.pixelsHigh))
+        image.addRepresentation(rep)
+        image.draw(in: NSRect(x: 0, y: top - CGFloat(caption + footer), width: CGFloat(width), height: CGFloat(footer)),
+                   from: NSRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(footer)),
+                   operation: .copy, fraction: 1)
+    }
+    NSGraphicsContext.restoreGraphicsState()
+    return out
 }
 
 /// The panel hanging from a menu bar on a plain desktop. Drawn, not

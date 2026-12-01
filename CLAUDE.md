@@ -266,7 +266,8 @@ header and footer and scroll inside it.
 
 The icon is drawn in code. The only binaries in the repo are the README's
 pictures in `docs/images`, drawn by `layoutcheck --readme` from an invented
-fortnight with fixed dates: redraw them after a visible change. It regenerates
+fortnight with fixed dates (the panel, settings and the footer states): redraw
+them after a visible change. It regenerates
 only when `tools/make_icon.swift` changes. An aperture is a disc with a
 hexagonal opening, with each hexagon edge continued past its vertex to the rim;
 blades drawn as separate wedges read as a star.
