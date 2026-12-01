@@ -158,15 +158,19 @@ Treating every one as a commitment had a routine reminder turning
 away work. The cost: a real single-day commitment entered as all-day reads as a
 note, so give those a time.
 
-An event reported as **Free** never decides a status, on any tier. It still
-appears in the notes. Busy, tentative, unavailable and unset all count as
-commitments, because over-blocking is the safer error.
+**Show As counts only on the personal calendar.** A personal event reported as
+Free never blocks a day; it still appears in the notes. On the confirmed and
+option calendars Show As is ignored and every event decides the day. Busy,
+tentative, unavailable and unset all count as commitments, because
+over-blocking is the safer error.
 
-What has actually been observed about Show As: across 30 days of David's
-diary, every personal all-day event reported busy and one all-day event on the
-bookings calendar reported free (since deleted). Calendar.app showed no Show As
-control on the two all-day events looked at. Why they differ was never
-established, so treat Free as a signal to respect, not a lever David can use.
+Free used to be excluded on every tier, so a tax deadline on the bookings
+calendar wouldn't block. In December 2026 that sent an all-day 1st option
+marked Free to a client as Available. Feeds can mark all-day events Free
+without anyone choosing it (Google does by default), and Calendar.app showed no
+Show As control on the all-day events looked at, so Free on a booking or hold
+calendar can't be trusted to mean "not a hold". Reminders belong on personal,
+where a single-day all-day event is a note anyway.
 
 `StudioEvent.daySpan` treats an end as exclusive only when it lands exactly on
 midnight, which handles an exclusive all-day end and a 23:59:59 one alike.

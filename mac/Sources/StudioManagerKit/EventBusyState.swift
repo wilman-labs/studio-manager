@@ -2,8 +2,9 @@ import Foundation
 
 /// An event's own Busy/Free setting, as EventKit reports it.
 ///
-/// An event marked Free never decides a day's status, on any tier. Every other
-/// state counts as a commitment.
+/// Only a personal event marked Free is kept from blocking a day. On a booking
+/// or hold calendar Show As is ignored: a feed can mark a hold Free without
+/// anyone choosing it, and that once sent a held day to a client as Available.
 public enum EventBusyState: String, Sendable {
     case busy
     case free

@@ -5,6 +5,14 @@ are MAJOR.MINOR.PATCH: bump PATCH for a fix, MINOR for something new or a change
 in behaviour, MAJOR for a change that breaks a saved mapping or an MCP client.
 The build number is the commit count, so it moves on its own.
 
+## 0.6.1, 1 December 2026
+
+### Fixed
+- An event marked Free on the confirmed or option calendars no longer reads as
+  available. An all-day 1st option marked Free went to a client as Available.
+  Show As now counts only on the personal calendar. A reminder on a bookings
+  calendar now blocks its day, so keep those on personal.
+
 ## 0.6.0, 11 November 2026
 
 ### Added

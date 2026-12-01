@@ -3,9 +3,10 @@ import XCTest
 
 /// Events marked Free in Calendar.app.
 ///
-/// A tax deadline is something sitting on a day, not a day spent working on it,
-/// and it lives on the bookings calendar where everything otherwise blocks
-/// unconditionally. Free is excluded from deciding a status on every tier.
+/// Free counts only on the personal calendar. On a booking or hold calendar it
+/// is ignored: a 1st option marked Free once went to a client as Available.
+/// Feeds can mark all-day events Free without anyone choosing it, so Free there
+/// can't be trusted to mean "not a hold".
 final class FreeEventTests: XCTestCase {
     private let cal: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -25,30 +26,47 @@ final class FreeEventTests: XCTestCase {
             .days(from: mon, through: mon, events: events)[0]
     }
 
-    /// A deadline on the bookings calendar reported as Free, a delivery at
-    /// 15:00 and an evening out at 19:30.
-    func testTaxDeadlineDayIsAvailable() {
-        let deadline = StudioEvent(title: "Tax deadline", tier: .confirmed,
-                              start: mon, end: mon, isAllDay: true, busyState: .free)
-        let groceries = StudioEvent(title: "Order groceries", tier: .personal,
-                                start: d(2026, 10, 5, 15), end: d(2026, 10, 5, 15, 30))
-        let film = StudioEvent(title: "Film club", tier: .personal,
-                               start: d(2026, 10, 5, 19, 30), end: d(2026, 10, 5, 22))
+    /// The bug that reached a client: an all-day 1st option, marked Free.
+    func testAFreeFirstOptionStillHoldsTheDay() {
+        let held = StudioEvent(title: "Contoso hold", tier: .firstOption,
+                               start: mon, end: mon, isAllDay: true, busyState: .free)
+        let result = day([held])
+        XCTAssertEqual(result.kind, .firstOption)
+        XCTAssertEqual(result.clientLabel, "Unavailable (1st optioned)")
+        XCTAssertFalse(result.kind.isAvailable)
+    }
 
-        let result = day([deadline, groceries, film])
-        XCTAssertTrue(result.kind.isAvailable, "a tax deadline is not a booking")
-        XCTAssertEqual(result.clientLabel, "Available")
-        XCTAssertEqual(result.kind, .availableWithNote(["Order groceries", "Film club"]))
+    func testFreeNeverLoosensABookingOrHoldCalendar() {
+        let expected: [CalendarTier: DayAvailability.Kind] = [
+            .confirmed: .confirmed, .firstOption: .firstOption, .secondOption: .secondOption,
+        ]
+        for (tier, kind) in expected {
+            for allDay in [true, false] {
+                let event = StudioEvent(title: "Fabrikam editorial", tier: tier,
+                                        start: allDay ? mon : d(2026, 10, 5, 9),
+                                        end: allDay ? mon : d(2026, 10, 5, 18),
+                                        isAllDay: allDay, busyState: .free)
+                XCTAssertEqual(day([event]).kind, kind, "\(tier), all-day \(allDay)")
+            }
+        }
+    }
+
+    func testAFreeBookingStillOutranksAPersonalBlock() {
+        let job = StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
+                              start: mon, end: mon, isAllDay: true, busyState: .free)
+        let trip = StudioEvent(title: "Trip", tier: .personal,
+                               start: mon, end: d(2026, 10, 7), isAllDay: true)
+        XCTAssertEqual(day([job, trip]).kind, .confirmed)
     }
 
     func testTheFreeEventStillAppearsInTheNotes() {
-        let deadline = StudioEvent(title: "Tax deadline", tier: .confirmed,
-                              start: mon, end: mon, isAllDay: true, busyState: .free)
-        XCTAssertTrue(day([deadline]).note.contains("Confirmed: Tax deadline"),
-                      "excluded from the status, not hidden")
+        let deadline = StudioEvent(title: "Tax deadline", tier: .personal,
+                              start: mon, end: d(2026, 10, 7), isAllDay: true, busyState: .free)
+        XCTAssertTrue(day([deadline]).note.contains("Personal: Tax deadline"),
+                      "kept from blocking, not hidden")
     }
 
-    // MARK: - Nothing else loosens
+    // MARK: - Show As unset or busy
 
     func testBusyConfirmedAllDayEventStillBlocks() {
         // A genuine all-day booking must keep blocking. Missing one of these
@@ -82,11 +100,11 @@ final class FreeEventTests: XCTestCase {
         XCTAssertFalse(longTimed.blocksWorkingDay(mon, rules: .default, calendar: cal))
     }
 
-    func testFreeFirstOptionDoesNotHoldTheDay() {
-        let held = StudioEvent(title: "Pencil", tier: .firstOption,
-                               start: d(2026, 10, 5, 9), end: d(2026, 10, 5, 18),
-                               busyState: .free)
-        XCTAssertEqual(day([held]).kind, .available)
+    func testAFreePersonalEventIsANote() {
+        // Free still counts on personal: a long Free event there is a marker.
+        let open = StudioEvent(title: "Open studio", tier: .personal,
+                               start: d(2026, 10, 5, 9), end: d(2026, 10, 5, 18), busyState: .free)
+        XCTAssertEqual(day([open]).kind, .availableWithNote(["Open studio"]))
     }
 }
 
@@ -98,16 +116,14 @@ extension FreeEventTests {
                     start: mon, end: mon, isAllDay: true, busyState: state)
     }
 
-    func testOnSecondOptionWhileFreeTheClientIsToldAvailable() {
-        XCTAssertEqual(day([deadline(.secondOption, .free)]).clientLabel, "Available")
-    }
-
-    /// The hazard. If that free flag ever became busy, after an edit or a
-    /// resync, the day would tell a client it is pencilled for another job.
-    func testOnSecondOptionIfItEverReadsBusyTheClientIsToldItIsPencilled() {
-        let result = day([deadline(.secondOption, .busy)])
-        XCTAssertEqual(result.clientLabel, "Available (2nd optioned)")
-        XCTAssertEqual(result.kind, .secondOption)
+    /// On a booking or hold calendar the deadline is read as what the
+    /// calendar says it is, Free or not. Reminders belong on personal.
+    func testOnABookingOrHoldCalendarShowAsChangesNothing() {
+        for state in [EventBusyState.free, .busy] {
+            XCTAssertEqual(day([deadline(.confirmed, state)]).clientLabel, "Unavailable", state.rawValue)
+            XCTAssertEqual(day([deadline(.secondOption, state)]).clientLabel, "Available (2nd optioned)",
+                           state.rawValue)
+        }
     }
 
     /// Personal survives both, because a single-day all-day event is a note
