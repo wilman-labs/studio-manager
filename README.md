@@ -1,7 +1,7 @@
 # Studio Manager
 
 A macOS menu bar app that answers "when am I free?" for a photographer or any
-freelancer who works from booked jobs and holds.
+freelancer who works from booked jobs and pencils.
 
 <p align="center">
   <img src="docs/images/menubar.png" width="760" alt="The Studio Manager panel open under its menu bar icon, listing two weeks of days with coloured dots: confirmed, 1st option, 2nd option, personal and available.">
