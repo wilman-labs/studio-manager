@@ -132,7 +132,9 @@ Studio Manager reads the calendars Calendar.app shows. If yours live in Google,
 iCloud or Exchange, add the account in System Settings → Internet Accounts, or
 subscribe to a feed in Calendar.app with File → New Calendar Subscription.
 
-<img src="docs/images/settings.png" width="340" align="right" alt="The settings screen, with one calendar chosen for each of Confirmed, 1st option, 2nd option and Personal, then the MCP assistants name and Open at login.">
+<p align="center">
+  <img src="docs/images/settings.png" width="340" alt="The settings screen, with one calendar chosen for each of Confirmed, 1st option, 2nd option and Personal, then the MCP assistants name and Open at login.">
+</p>
 
 Then give each tier a calendar:
 
@@ -154,8 +156,6 @@ change everywhere a hold is named.
 The choice is remembered by calendar, title and account, so a subscription
 removed and re-added is found again. A match made by name is flagged until you
 confirm it.
-
-<br clear="right">
 
 ## How a day is decided
 
