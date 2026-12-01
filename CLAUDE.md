@@ -14,6 +14,7 @@ swift test                  # two test bundles, synthetic events only
 ./make_app.sh install       # the same, then copy to /Applications
 .build/debug/smcp --version
 .build/debug/layoutcheck [--png <dir>]
+.build/debug/layoutcheck --readme ../docs/images
 ```
 
 ## Ground rules
@@ -181,8 +182,13 @@ would be handed if a question box returns.
 ## The copy-for-email block
 
 `EmailBlock` has two halves: the client list, then "Notes (your reference
-only)" with what is actually on each day. The panel's "Copy for email" takes the
-client list alone; "Copy with notes" takes both.
+only)" with what is actually on each day. The panel has three buttons under a
+"Copy to clipboard" label, which carries the verb so the three fit: "Free days"
+(`freeOnly`: the client lines of available days only, 2nd options included,
+since a client already reads those as available), "All days" (the client list,
+also Cmd-C) and "With notes" (both halves). The footer confirms each copy for a
+moment. With nothing to copy the clipboard is left alone and the footer says so.
+The clipboard is injected into `AppModel`, so tests never touch the real one.
 
 Weeks are separated by a blank line in both halves, Monday-start. Client lines
 carry a traffic light from `clientMarker`. A confirmed job and a personal block
@@ -258,7 +264,9 @@ A MenuBarExtra window was seen growing to fit its content and not shrinking
 back, which left a dead region under the footer. Lists fill the space between
 header and footer and scroll inside it.
 
-The icon is drawn in code, so nothing binary lives in the repo. It regenerates
+The icon is drawn in code. The only binaries in the repo are the README's
+pictures in `docs/images`, drawn by `layoutcheck --readme` from an invented
+fortnight with fixed dates: redraw them after a visible change. It regenerates
 only when `tools/make_icon.swift` changes. An aperture is a disc with a
 hexagonal opening, with each hexagon edge continued past its vertex to the rim;
 blades drawn as separate wedges read as a star.
@@ -317,6 +325,11 @@ reports each bundle separately, so read both totals rather than the last line.
 `layoutcheck` measures the inner screens. It cannot reproduce MenuBarExtra's
 sizing, so it cannot clear a layout for the menu bar: use `--png` to look at a
 panel, and open the real app to be sure.
+
+From 0.5.0 until 0.6.1 every `--png` render showed an empty diary:
+`AppModel.preview` set the days before the hold style, and the preview suite
+remembers the style between runs, so changing it refreshed from the empty fake
+source. Look at a render before trusting it.
 
 ## Known issues
 

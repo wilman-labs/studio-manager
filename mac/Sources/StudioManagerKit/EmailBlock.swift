@@ -55,6 +55,13 @@ public enum EmailBlock {
         return weeks
     }
 
+    /// The free days alone, for a reply offering any of them. A 2nd-optioned
+    /// day is included: the client already reads it as available, and its
+    /// label says it's optioned. `nil` when no day is free.
+    public static func freeOnly(days: [DayAvailability], calendar: Calendar = .current) -> String? {
+        clientOnly(days: days.filter { $0.kind.isAvailable }, calendar: calendar)
+    }
+
     /// Just the part that goes to the client, with the notes left off.
     public static func clientOnly(days: [DayAvailability], calendar: Calendar = .current) -> String? {
         guard let full = build(days: days, calendar: calendar) else { return nil }

@@ -79,16 +79,36 @@ public struct AvailabilityView: View {
 
     private var footer: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Button("Copy for email") { model.copyClientList() }
-                    .keyboardShortcut("c", modifiers: [.command])
-                Button("Copy with notes") { model.copyWithNotes() }
+            // The label carries "copy", so each button names only what it
+            // copies, and three fit across the panel.
+            VStack(spacing: 4) {
+                Text("Copy to clipboard")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button("Free days") { model.copyFreeDays() }
+                        .help("Only the days you're free, 2nd options included. For a client.")
+                    Button("All days") { model.copyClientList() }
+                        .keyboardShortcut("c", modifiers: [.command])
+                        .help("Every day, available or not. For a client.")
+                    Button("With notes") { model.copyWithNotes() }
+                        .help("Every day, then what's on each. The notes are for you, not a client.")
+                }
             }
             .frame(maxWidth: .infinity)
             .disabled(!model.canCopy)
 
             HStack {
-                if let updated = model.lastRefreshedText {
+                if let notice = model.copyConfirmation {
+                    HStack(spacing: 4) {
+                        Image(systemName: notice.copied ? "checkmark.circle.fill" : "info.circle")
+                            .foregroundStyle(notice.copied ? Color.green : Color.secondary)
+                        Text(notice.text)
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.caption2)
+                    .lineLimit(1)
+                } else if let updated = model.lastRefreshedText {
                     // "Updated" on its own read as the app having updated
                     // itself. This is when the calendars were last read.
                     Text("Calendars updated \(updated)")

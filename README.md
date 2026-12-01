@@ -3,25 +3,57 @@
 A macOS menu bar app that answers "when am I free?" for a photographer or any
 freelancer who works from booked jobs and holds.
 
-It reads the calendars you already subscribe to in Calendar.app, works out each
-day's availability, and gives it to you three ways:
+<p align="center">
+  <img src="docs/images/menubar.png" width="760" alt="The Studio Manager panel open under its menu bar icon, listing two weeks of days with coloured dots: confirmed, 1st option, 2nd option, personal and available.">
+</p>
+
+It reads the calendars you already have in Calendar.app, works out each day's
+availability, and gives it to you three ways:
 
 - **The menu bar panel.** Each working day with a coloured dot and what's on it.
   Click a date to open that day in Calendar.app, or an event to open it there.
-- **Copy for email.** A ready-to-paste list of dates for a client, saying only
-  Available or Unavailable, plus an optional notes half for your own reference.
+- **Copy to clipboard.** A ready-to-paste list of dates for a client: just the
+  free days, or every day saying Available or Unavailable. A third button adds
+  what's on each day, for your own reference.
 - **A local MCP server.** An assistant such as Claude can ask which days are
   free without ever seeing the diary.
 
 Everything runs on your Mac. No feed URLs, accounts or credentials are stored,
 nothing is sent anywhere, and there is no network code.
 
-## Requirements
-
-- macOS 14 or later
-- Xcode command line tools with Swift 6
+All names and dates in these pictures are invented.
 
 ## Install
+
+Studio Manager is built from source on the Mac that runs it. There's no
+download yet: a downloaded app would need Apple's Developer ID signing to open
+without warnings. Building it yourself takes about ten minutes the first time
+and needs no Apple account.
+
+You need **macOS 14.5 (Sonoma) or later**. Check under Apple menu → About This
+Mac.
+
+### 1. Get Apple's developer tools
+
+Open Terminal (press ⌘ Space, type `Terminal`, press Return) and run:
+
+```
+swift --version
+```
+
+- **It prints `Swift version 6` or later.** You're set. Go to step 2.
+- **It prints an older version.** Update the tools in System Settings →
+  General → Software Update, or update Xcode from the App Store. If you have
+  Xcode installed and it still reports an old version, point Terminal at it:
+  `sudo xcode-select -s /Applications/Xcode.app` (asks for your Mac password).
+- **A dialog offers to install the command line developer tools**, or it says
+  `command not found`. You don't need the full Xcode app. Run
+  `xcode-select --install`, click **Install**, agree to the licence, and wait
+  for it to finish. Then run `swift --version` again.
+
+### 2. Download and build
+
+In Terminal:
 
 ```
 git clone https://github.com/wilman-labs/studio-manager.git
@@ -29,18 +61,58 @@ cd studio-manager/mac
 ./make_app.sh install
 ```
 
-This builds the app, runs the MCP server's checks against the exact binary it
-bundles, and copies `Studio Manager.app` to `/Applications`. Run it without
-`install` to build into `mac/build/` only.
+This builds the app, checks that the bundled MCP server can't reveal anything
+it shouldn't, and copies `Studio Manager.app` to your Applications folder. The
+first build takes a few minutes.
 
-The build is signed ad-hoc, not with a Developer ID, so build it on the Mac
-that will run it. Gatekeeper rejects a copy moved to another Mac. A rebuild can
-also ask for calendar access again.
+### 3. Open it
+
+```
+open "/Applications/Studio Manager.app"
+```
+
+An aperture icon appears in the menu bar. There's no Dock icon. Click it, and:
+
+1. Allow access to your calendars when asked.
+2. Click **Choose calendars** and pick a calendar for each tier (see
+   [Setup](#setup)). Click **Done**.
+3. The first time you click a date, macOS asks whether Studio Manager may
+   control Calendar. Allow it, or dates won't open in Calendar.app.
+
+To start it at login, add it in System Settings → General → Login Items.
+
+### Updating
+
+Quit Studio Manager (the power button in the panel), then:
+
+```
+cd studio-manager
+git pull
+cd mac && ./make_app.sh install
+```
+
+macOS may ask for calendar access again after an update. That's expected: the
+app is signed on your Mac rather than by a registered developer, so macOS can
+treat a new build as a new app.
+
+### Removing it
+
+Quit it and drag `Studio Manager.app` from Applications to the Bin. To forget
+the calendar choices as well:
+
+```
+defaults delete io.w-labs.studio-manager.shared
+```
 
 ## Setup
 
-On first launch the app asks for calendar access, then for a calendar in each
-tier:
+Studio Manager reads the calendars Calendar.app shows. If yours live in Google,
+iCloud or Exchange, add the account in System Settings → Internet Accounts, or
+subscribe to a feed in Calendar.app with File → New Calendar Subscription.
+
+<img src="docs/images/settings.png" width="340" align="right" alt="The settings screen, with one calendar chosen for each of Confirmed, 1st option, 2nd option and Personal.">
+
+Then give each tier a calendar:
 
 | Tier | What goes in it |
 |---|---|
@@ -49,26 +121,32 @@ tier:
 | 2nd option | Weaker holds (optional, off until ticked) |
 | Personal | Your own life: trips, appointments, reminders |
 
-Holds can be called options or pencils. The words change everywhere a hold is
-named. Settings also takes a name for MCP assistants to use; left blank, the
-server says "the user".
+A tier can take more than one calendar.
 
-The mapping is remembered by calendar identifier, title and account, so a
-subscription removed and re-added in Calendar.app is found again. A match made
-by name is flagged until you confirm it.
+Holds can be called options or pencils, with the switch at the top. The words
+change everywhere a hold is named.
+
+**MCP assistants** is the name the MCP server uses for you. Left blank, it says
+"the user".
+
+The choice is remembered by calendar, title and account, so a subscription
+removed and re-added is found again. A match made by name is flagged until you
+confirm it.
+
+<br clear="right">
 
 ## How a day is decided
 
-Working days are Monday to Friday. Weekends appear only when asked for. Highest
-priority first:
+Working days are Monday to Friday. Weekends appear when you tick Include
+weekends. Highest priority first:
 
 | Situation | Panel | Client sees |
 |---|---|---|
-| Confirmed job | red | Unavailable |
-| 1st option | orange | Unavailable (1st optioned) |
-| Personal block | purple | Unavailable |
-| 2nd option | yellow | Available (2nd optioned) |
-| Short personal event, or nothing | green | Available |
+| Confirmed job | 🔴 red | Unavailable |
+| 1st option | 🟠 orange | Unavailable (1st optioned) |
+| Personal block | 🟣 purple | Unavailable |
+| 2nd option | 🟡 yellow | Available (2nd optioned) |
+| Short personal event, or nothing | 🟢 green | Available |
 
 - A timed personal event blocks a day when it takes up 4 or more hours of
   09:00 to 18:00 on that day.
@@ -81,8 +159,53 @@ priority first:
 - A confirmed job and a personal block both read Unavailable to a client, so
   the wording never hints which it was.
 
-If a mapped calendar goes missing, the panel warns and copying is switched off,
+If a chosen calendar goes missing, the panel warns and copying is switched off,
 so a diary with a hole in it is never sent out as free.
+
+## Copy to clipboard
+
+Three buttons under **Copy to clipboard**, each confirmed in the footer once
+copied. For the fortnight pictured above:
+
+**Free days** copies only the days a client could book. A 2nd-optioned day is
+included, labelled as such:
+
+```
+🟡 Wed 10 Mar: Available (2nd optioned)
+🟢 Thu 11 Mar: Available
+🟢 Fri 12 Mar: Available
+
+🟢 Mon 15 Mar: Available
+```
+
+**All days** copies every day (⌘C does the same). **With notes** adds a second
+half saying what's on each day. That half is for you, not a client:
+
+```
+🔴 Mon 8 Mar: Unavailable
+🟠 Tue 9 Mar: Unavailable (1st optioned)
+🟡 Wed 10 Mar: Available (2nd optioned)
+🟢 Thu 11 Mar: Available
+🟢 Fri 12 Mar: Available
+
+🟢 Mon 15 Mar: Available
+🔴 Tue 16 Mar: Unavailable
+🔴 Wed 17 Mar: Unavailable
+🔴 Thu 18 Mar: Unavailable
+🟠 Fri 19 Mar: Unavailable (1st optioned)
+
+Notes (your reference only):
+Mon 8 Mar: Confirmed: Fabrikam editorial
+Tue 9 Mar: 1st option: Contoso lookbook
+Wed 10 Mar: 2nd option: Northwind campaign
+Thu 11 Mar: Personal: Dentist
+
+Mon 15 Mar: Personal: Weekly call
+Tue 16 Mar: Personal: Lisbon trip
+Wed 17 Mar: Personal: Lisbon trip
+Thu 18 Mar: 2nd option: Northwind campaign; Confirmed: Tailwind product shoot
+Fri 19 Mar: 1st option: Adventure Works hold
+```
 
 ## MCP server
 
@@ -101,32 +224,45 @@ there. For Claude Desktop, that's
 }
 ```
 
+Restart the client. The first question may trigger the calendar permission
+prompt for the server.
+
 Tools:
 
 - `get_availability(start, days, include_weekends)`
 - `find_free_days(count, start, include_weekends)`
 
-Each answer is a list of days, each with its date, weekday, client-safe status
-and an available flag. That is all the server can say. Event titles, clients
-and personal plans have no route out: the type the server returns has no field
-for them, and a test fails if one is added. It answers up to 90 days ahead.
-Bad arguments are refused rather than guessed at.
+Asked on Mon 8 Mar for the next three free days in the fortnight pictured
+above, it answers:
 
-After rebuilding, restart the client so it launches the new server.
+```
+2027-03-10 (Wednesday): Available (2nd optioned)
+2027-03-11 (Thursday): Available
+2027-03-12 (Friday): Available
+```
+
+That is all it can say. Each day carries its date, weekday, client-safe status
+and an available flag. Event titles, clients and personal plans have no route
+out: the type the server returns has no field for them, and a test fails if one
+is added. It answers up to 90 days ahead. Bad arguments are refused rather than
+guessed at.
+
+After updating the app, restart the client so it launches the new server.
 
 ## Development
 
 Everything lives in `mac/`:
 
 ```
-swift test            # unit tests, synthetic events only
-./test_mcp.py         # the MCP server over real stdio
-SMCP_FAKE_DIARY=1 .build/debug/smcp   # run the server on a synthetic diary
-.build/debug/layoutcheck --png <dir>  # render panels to PNG
+swift test                              # unit tests, synthetic events only
+./test_mcp.py                           # the MCP server over real stdio
+SMCP_FAKE_DIARY=1 .build/debug/smcp     # run the server on a synthetic diary
+.build/debug/layoutcheck --png <dir>    # render every panel state to PNG
+.build/debug/layoutcheck --readme ../docs/images   # redraw these pictures
 ```
 
-Tests never touch a real calendar. `CLAUDE.md` has the design notes, the
-reasoning behind each rule, and what was tried and dropped.
+Tests never touch a real calendar. [CLAUDE.md](CLAUDE.md) has the design notes,
+the reasoning behind each rule, and what was tried and dropped.
 
 ## Limitations
 
@@ -135,6 +271,8 @@ reasoning behind each rule, and what was tried and dropped.
 - Opening a repeating event in Calendar.app only works within two weeks of its
   first occurrence. Calendar.app's scripting can reach a series only at its
   start.
+- The build is signed on your own Mac, so it can't be copied to another Mac:
+  Gatekeeper rejects it there. Build it on each Mac instead.
 
 ## License
 

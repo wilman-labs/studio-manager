@@ -52,6 +52,18 @@ public final class AppModel: ObservableObject {
     private let mappingStore: TierMappingStore
     private let now: () -> Date
     private let opener: CalendarOpening
+    private let clipboard: (String) -> Void
+
+    /// What the last copy did, shown in the footer for a moment so a click
+    /// visibly did something. `nil` the rest of the time.
+    @Published private(set) var copyConfirmation: CopyNotice?
+
+    struct CopyNotice: Equatable {
+        let text: String
+        /// False when there was nothing to copy, so it isn't shown as a success.
+        let copied: Bool
+    }
+    private var confirmationID = 0
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
     public convenience init() {
@@ -68,7 +80,8 @@ public final class AppModel: ObservableObject {
          makeEventSource: @escaping (ResolvedMapping) -> any EventSource,
          access: Access = .unknown,
          now: @escaping () -> Date = { Date() },
-         opener: CalendarOpening = SystemCalendarOpener()) {
+         opener: CalendarOpening = SystemCalendarOpener(),
+         clipboard: @escaping (String) -> Void = AppModel.systemClipboard) {
         self.store = store
         self.mappingStore = mappingStore
         self.calendarSource = calendarSource
@@ -76,6 +89,7 @@ public final class AppModel: ObservableObject {
         self.access = access
         self.now = now
         self.opener = opener
+        self.clipboard = clipboard
         mapping = mappingStore.load()
         ownerName = mappingStore.loadOwnerName()
         holdStyle = mappingStore.loadHoldStyle()
@@ -114,7 +128,9 @@ public final class AppModel: ObservableObject {
                                access: Access = .granted,
                                showingSettings: Bool = false,
                                holdStyle: HoldWording.Style = .options,
-                               usesWeaker: Bool = true) -> AppModel {
+                               usesWeaker: Bool = true,
+                               copyConfirmation: String? = nil,
+                               copied: Bool = true) -> AppModel {
         let throwaway = UserDefaults(suiteName: "io.w-labs.studio-manager.preview") ?? .standard
         let model = AppModel(store: EKEventStore(),
                              mappingStore: TierMappingStore(defaults: throwaway),
@@ -123,12 +139,16 @@ public final class AppModel: ObservableObject {
                              access: access)
         model.calendars = calendars
         model.mapping = mapping
-        model.problems = problems
-        model.days = days
-        model.lastRefreshed = Date()
         model.showingSettings = showingSettings
         model.holdStyle = holdStyle
         model.usesWeakerFlag = usesWeaker
+        // Last: changing the hold style refreshes, which reads the empty fake
+        // source. The throwaway suite remembers the style between runs, so
+        // setting days any earlier had every render showing an empty diary.
+        model.problems = problems
+        model.days = days
+        model.lastRefreshed = Date()
+        model.copyConfirmation = copyConfirmation.map { CopyNotice(text: $0, copied: copied) }
         return model
     }
 
@@ -285,6 +305,16 @@ public final class AppModel: ObservableObject {
         canCopy ? EmailBlock.build(days: days, calendar: .current) : nil
     }
 
+    /// Only the days a client could book, 2nd options included.
+    var freeDaysText: String? {
+        canCopy ? EmailBlock.freeOnly(days: days, calendar: .current) : nil
+    }
+
+    func freshFreeDays() -> String? {
+        refreshIfStale()
+        return freeDaysText
+    }
+
     func freshClientList() -> String? {
         refreshIfStale()
         return clientListText
@@ -295,12 +325,16 @@ public final class AppModel: ObservableObject {
         return listWithNotesText
     }
 
+    func copyFreeDays() {
+        copy(freshFreeDays(), done: "Copied: free days", empty: "No free days to copy")
+    }
+
     func copyClientList() {
-        copy(freshClientList())
+        copy(freshClientList(), done: "Copied: all days", empty: "Nothing to copy")
     }
 
     func copyWithNotes() {
-        copy(freshListWithNotes())
+        copy(freshListWithNotes(), done: "Copied: all days and notes", empty: "Nothing to copy")
     }
 
     /// Opens an event in Calendar.app on the day it's listed under: the row
@@ -321,8 +355,24 @@ public final class AppModel: ObservableObject {
         if !opener.run(appleScript: script) { opener.activateCalendar() }
     }
 
-    private func copy(_ text: String?) {
-        guard let text else { return }
+    /// With nothing to copy the clipboard is left alone, so whatever was on
+    /// it isn't lost to an empty paste.
+    private func copy(_ text: String?, done: String, empty: String) {
+        if let text { clipboard(text) }
+        confirm(text == nil ? CopyNotice(text: empty, copied: false) : CopyNotice(text: done, copied: true))
+    }
+
+    private func confirm(_ notice: CopyNotice) {
+        confirmationID += 1
+        let id = confirmationID
+        copyConfirmation = notice
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            if self?.confirmationID == id { self?.copyConfirmation = nil }
+        }
+    }
+
+    nonisolated public static func systemClipboard(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }

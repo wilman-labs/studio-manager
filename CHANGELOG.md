@@ -5,6 +5,20 @@ are MAJOR.MINOR.PATCH: bump PATCH for a fix, MINOR for something new or a change
 in behaviour, MAJOR for a change that breaks a saved mapping or an MCP client.
 The build number is the commit count, so it moves on its own.
 
+## 0.7.0, 1 December 2026
+
+### Added
+- A Free days button copies only the days a client could book, 2nd options
+  included.
+- The footer confirms each copy, or says there was nothing to copy.
+
+### Changed
+- The copy buttons sit under a "Copy to clipboard" label and read Free days,
+  All days (was Copy for email) and With notes (was Copy with notes).
+
+### Fixed
+- `layoutcheck --png` showed an empty diary in every render since 0.5.0.
+
 ## 0.6.1, 1 December 2026
 
 ### Fixed

@@ -88,6 +88,13 @@ func run() -> Int32 {
     let days = AvailabilityEngine(rules: .default, calendar: cal)
         .days(from: today, through: cal.date(byAdding: .day, value: 13, to: today)!, events: events)
 
+    // --readme <dir> draws the README's pictures from an invented fortnight.
+    if let i = CommandLine.arguments.firstIndex(of: "--readme"),
+       i + 1 < CommandLine.arguments.count {
+        renderReadme(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+        return 0
+    }
+
     // --png <dir> renders the panels instead of measuring them.
     if let i = CommandLine.arguments.firstIndex(of: "--png"),
        i + 1 < CommandLine.arguments.count {
@@ -97,6 +104,14 @@ func run() -> Int32 {
         writePNG(RootView().environmentObject(
             AppModel.preview(days: days, calendars: calendars, mapping: mapped)),
                  to: dir.appendingPathComponent("availability.png"))
+        writePNG(RootView().environmentObject(
+            AppModel.preview(days: days, calendars: calendars, mapping: mapped,
+                             copyConfirmation: "Copied: free days")),
+                 to: dir.appendingPathComponent("availability-copied.png"))
+        writePNG(RootView().environmentObject(
+            AppModel.preview(days: days, calendars: calendars, mapping: mapped,
+                             copyConfirmation: "No free days to copy", copied: false)),
+                 to: dir.appendingPathComponent("availability-nothing-free.png"))
         writePNG(RootView().environmentObject(AppModel.preview(calendars: calendars, showingSettings: true)),
                  to: dir.appendingPathComponent("mapping.png"))
         writePNG(RootView().environmentObject(AppModel.preview(access: .notRequested)),

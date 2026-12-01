@@ -314,6 +314,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(model.canCopy)
         XCTAssertNil(model.clientListText)
         XCTAssertNil(model.listWithNotesText)
+        XCTAssertNil(model.freeDaysText)
     }
 
     func testCopyingComesBackWithTheCalendar() throws {
@@ -540,5 +541,104 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(DayRow.event(for: URL(string: "studiomanager://event/2")!, in: day))
         XCTAssertNil(DayRow.event(for: URL(string: "https://event/1")!, in: day),
                      "a real link in a title isn't taken for one of ours")
+    }
+
+    // MARK: - The three copy buttons
+
+    private final class Clipboard {
+        var pasted: [String] = []
+    }
+
+    /// A model on the test clock with every working day from Wed 4 Nov booked
+    /// except the ones listed, and a clipboard that records instead of
+    /// touching the real one.
+    private func copyModel(clock: Clock, clipboard: Clipboard, freeDays: Set<Int>) throws -> AppModel {
+        let store = TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
+        var mapping = TierMapping()
+        for (ref, tier) in [(bookings, CalendarTier.confirmed), (first, .firstOption),
+                            (second, .secondOption), (diary, .personal)] {
+            mapping.assign(ref, to: tier)
+        }
+        store.save(mapping)
+        let cal = Calendar.current
+        let booked = (4...30).filter { !freeDays.contains($0) }.map { day in
+            StudioEvent(title: "Fabrikam editorial", tier: .confirmed,
+                        start: cal.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 9))!,
+                        end: cal.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 18))!)
+        }
+        return AppModel(store: EKEventStore(), mappingStore: store,
+                        calendarSource: ChangingCalendars(all),
+                        makeEventSource: { _ in FakeEventSource(events: booked) },
+                        access: .granted, now: { clock.date },
+                        clipboard: { clipboard.pasted.append($0) })
+    }
+
+    func testFreeDaysCopiesOnlyTheFreeDaysAndSaysSo() throws {
+        let clipboard = Clipboard()
+        let model = try copyModel(clock: Clock(), clipboard: clipboard, freeDays: [5, 10])
+        model.refresh()
+
+        model.copyFreeDays()
+        XCTAssertEqual(clipboard.pasted.count, 1)
+        let text = try XCTUnwrap(clipboard.pasted.first)
+        XCTAssertEqual(text.components(separatedBy: "\n").filter { !$0.isEmpty }.count, 2, text)
+        XCTAssertTrue(text.contains("Thu 5 Nov"), text)
+        XCTAssertTrue(text.contains("Tue 10 Nov"), text)
+        XCTAssertFalse(text.contains("Unavailable"), text)
+        XCTAssertFalse(text.contains("Fabrikam"), text)
+        XCTAssertEqual(model.copyConfirmation, .init(text: "Copied: free days", copied: true))
+    }
+
+    func testEachButtonCopiesItsOwnTextAndNamesIt() throws {
+        let clipboard = Clipboard()
+        let model = try copyModel(clock: Clock(), clipboard: clipboard, freeDays: [5])
+        model.refresh()
+
+        model.copyClientList()
+        XCTAssertEqual(clipboard.pasted.last, model.clientListText)
+        XCTAssertEqual(model.copyConfirmation, .init(text: "Copied: all days", copied: true))
+
+        model.copyWithNotes()
+        XCTAssertEqual(clipboard.pasted.last, model.listWithNotesText)
+        XCTAssertEqual(model.copyConfirmation, .init(text: "Copied: all days and notes", copied: true))
+
+        model.copyFreeDays()
+        XCTAssertEqual(clipboard.pasted.last, model.freeDaysText)
+        XCTAssertEqual(clipboard.pasted.count, 3)
+    }
+
+    func testNoFreeDaysLeavesTheClipboardAloneAndSaysSo() throws {
+        let clipboard = Clipboard()
+        let model = try copyModel(clock: Clock(), clipboard: clipboard, freeDays: [])
+        model.refresh()
+
+        model.copyFreeDays()
+        XCTAssertTrue(clipboard.pasted.isEmpty, "an empty copy would wipe what was there")
+        XCTAssertEqual(model.copyConfirmation, .init(text: "No free days to copy", copied: false),
+                       "nothing copied must not look like a success")
+    }
+
+    func testFreeDaysAreRefreshedAtTheMomentOfCopying() throws {
+        let clock = Clock()
+        let clipboard = Clipboard()
+        let model = try copyModel(clock: clock, clipboard: clipboard, freeDays: [4, 5])
+        model.refresh()
+
+        clock.advance(days: 1)
+        model.copyFreeDays()
+        let text = try XCTUnwrap(clipboard.pasted.first)
+        XCTAssertFalse(text.contains("Wed 4 Nov"), "yesterday went out: \(text)")
+        XCTAssertTrue(text.contains("Thu 5 Nov"), text)
+    }
+
+    func testTheConfirmationGoesAway() async throws {
+        let model = try copyModel(clock: Clock(), clipboard: Clipboard(), freeDays: [5])
+        model.refresh()
+        model.copyFreeDays()
+        XCTAssertNotNil(model.copyConfirmation)
+        for _ in 0..<40 where model.copyConfirmation != nil {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertNil(model.copyConfirmation)
     }
 }
