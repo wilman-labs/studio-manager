@@ -21,7 +21,14 @@ public final class AppModel: ObservableObject {
     @Published private(set) var problems: ResolvedMapping?
     @Published private(set) var lastRefreshed: Date?
     @Published private(set) var errorText: String?
-    @Published var showingSettings = false
+    @Published var showingSettings = false {
+        // Login Items can be changed in System Settings while the app runs.
+        didSet { if showingSettings { reloadLoginItem() } }
+    }
+    /// Whether the app opens at login, as the system has it.
+    @Published private(set) var opensAtLogin: LoginItemStatus = .off
+    /// Why the last change to it didn't take, until the next one.
+    @Published private(set) var loginItemError: String?
     /// The name the MCP server gives assistants. Saved as typed.
     @Published var ownerName = "" {
         didSet { if oldValue != ownerName { mappingStore.saveOwnerName(ownerName) } }
@@ -53,6 +60,9 @@ public final class AppModel: ObservableObject {
     private let now: () -> Date
     private let opener: CalendarOpening
     private let clipboard: (String) -> Void
+    private let loginItem: LoginItem
+    private let askForAccess: () async throws -> Bool
+    private let reopenPanel: @MainActor () -> Void
 
     /// What the last copy did, shown in the footer for a moment so a click
     /// visibly did something. `nil` the rest of the time.
@@ -81,7 +91,10 @@ public final class AppModel: ObservableObject {
          access: Access = .unknown,
          now: @escaping () -> Date = { Date() },
          opener: CalendarOpening = SystemCalendarOpener(),
-         clipboard: @escaping (String) -> Void = AppModel.systemClipboard) {
+         clipboard: @escaping (String) -> Void = AppModel.systemClipboard,
+         loginItem: LoginItem = SystemLoginItem(),
+         askForAccess: (() async throws -> Bool)? = nil,
+         reopenPanel: @escaping @MainActor () -> Void = { MenuBarPanel.reopen() }) {
         self.store = store
         self.mappingStore = mappingStore
         self.calendarSource = calendarSource
@@ -90,6 +103,10 @@ public final class AppModel: ObservableObject {
         self.now = now
         self.opener = opener
         self.clipboard = clipboard
+        self.loginItem = loginItem
+        self.askForAccess = askForAccess ?? { try await EventKitCalendarSource(store: store).requestAccess() }
+        self.reopenPanel = reopenPanel
+        opensAtLogin = loginItem.status
         mapping = mappingStore.load()
         ownerName = mappingStore.loadOwnerName()
         holdStyle = mappingStore.loadHoldStyle()
@@ -136,7 +153,8 @@ public final class AppModel: ObservableObject {
                              mappingStore: TierMappingStore(defaults: throwaway),
                              calendarSource: FakeCalendarSource(refs: calendars),
                              makeEventSource: { _ in FakeEventSource(events: []) },
-                             access: access)
+                             access: access,
+                             loginItem: FixedLoginItem())
         model.calendars = calendars
         model.mapping = mapping
         model.showingSettings = showingSettings
@@ -201,15 +219,20 @@ public final class AppModel: ObservableObject {
         }
     }
 
+    /// The system's dialog closes the panel, so it's reopened on whatever was
+    /// answered: the days, or the screen saying access was refused.
     func requestAccess() async {
         do {
-            let granted = try await EventKitCalendarSource(store: store).requestAccess()
+            let granted = try await askForAccess()
             access = granted ? .granted : .denied
             if granted { refresh() }
         } catch {
             access = .denied
             errorText = error.localizedDescription
         }
+        // A moment for the dialog to finish closing before the click.
+        try? await Task.sleep(for: .milliseconds(250))
+        reopenPanel()
     }
 
     func assign(_ ref: CalendarRef, to tier: CalendarTier) {
@@ -353,6 +376,26 @@ public final class AppModel: ObservableObject {
     /// nothing happening.
     private func run(_ script: String) {
         if !opener.run(appleScript: script) { opener.activateCalendar() }
+    }
+
+    /// Adds or removes the app from Login Items, then reads back what the
+    /// system actually did rather than assuming it worked.
+    func setOpensAtLogin(_ on: Bool) {
+        do {
+            if on { try loginItem.register() } else { try loginItem.unregister() }
+            loginItemError = nil
+        } catch {
+            loginItemError = "Couldn't change it: \(error.localizedDescription)"
+        }
+        reloadLoginItem()
+    }
+
+    func reloadLoginItem() {
+        opensAtLogin = loginItem.status
+    }
+
+    func openLoginItemsSettings() {
+        loginItem.openSettings()
     }
 
     /// With nothing to copy the clipboard is left alone, so whatever was on

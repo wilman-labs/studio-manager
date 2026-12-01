@@ -15,10 +15,16 @@ public struct RootView: View {
             switch model.access {
             case .unknown:
                 ProgressView().padding(40)
+                    .frame(maxHeight: .infinity)
+                QuitFooter()
             case .notRequested:
                 PermissionView()
+                    .frame(maxHeight: .infinity)
+                QuitFooter()
             case .denied, .restricted:
                 AccessProblemView()
+                    .frame(maxHeight: .infinity)
+                QuitFooter()
             case .granted:
                 if model.showingSettings {
                     MappingView()
@@ -41,6 +47,35 @@ public struct RootView: View {
         .onAppear { model.refreshIfStale() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             model.refreshIfStale()
+        }
+    }
+}
+
+/// The menu bar app has no Dock icon and no menu, so this is the only way to
+/// quit. Every screen has it, in the same place.
+struct QuitButton: View {
+    var body: some View {
+        Button {
+            NSApplication.shared.terminate(nil)
+        } label: {
+            Image(systemName: "power")
+        }
+        .buttonStyle(.borderless)
+        .help("Quit")
+    }
+}
+
+/// The bottom row on the screens before calendar access, where the power
+/// button sits as it does on the main panel.
+struct QuitFooter: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack {
+                Spacer()
+                QuitButton()
+            }
+            .padding(12)
         }
     }
 }
@@ -88,7 +123,6 @@ public struct AccessProblemView: View {
                         NSWorkspace.shared.open(url)
                     }
                 }
-                Button("Quit") { NSApplication.shared.terminate(nil) }
             }
         }
         .padding(16)

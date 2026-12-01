@@ -133,13 +133,7 @@ public struct AvailabilityView: View {
                 .buttonStyle(.borderless)
                 .help("Calendar settings")
 
-                Button {
-                    NSApplication.shared.terminate(nil)
-                } label: {
-                    Image(systemName: "power")
-                }
-                .buttonStyle(.borderless)
-                .help("Quit")
+                QuitButton()
             }
         }
         .padding(12)

@@ -51,7 +51,12 @@ public struct MappingView: View {
                         TierSection(tier: .secondOption)
                     }
                     TierSection(tier: .personal)
+                    // Calendars, the MCP server and the app itself are
+                    // separate concerns, so a light rule between each.
+                    Divider().opacity(0.6)
                     AssistantNameSection()
+                    Divider().opacity(0.6)
+                    OpenAtLoginToggle()
                 }
                 .padding(12)
             }
@@ -218,6 +223,37 @@ public struct AssistantNameSection: View {
             TextField(OwnerName.fallback, text: $model.ownerName)
                 .textFieldStyle(.roundedBorder)
                 .font(.callout)
+        }
+    }
+}
+
+/// Opening at login, as System Settings → Login Items has it.
+struct OpenAtLoginToggle: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Open at login", isOn: Binding(
+                get: { model.opensAtLogin != .off },
+                set: { model.setOpensAtLogin($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .font(.callout)
+
+            if model.opensAtLogin == .needsApproval {
+                Text("macOS needs you to allow it in Login Items first.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Button("Open Login Items") { model.openLoginItemsSettings() }
+                    .buttonStyle(.link)
+                    .font(.caption2)
+            }
+            if let error = model.loginItemError {
+                Text(error)
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

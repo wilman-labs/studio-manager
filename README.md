@@ -97,7 +97,8 @@ An aperture icon appears in the menu bar. There's no Dock icon. Click it, and:
 3. The first time you click a date, macOS asks whether Studio Manager may
    control Calendar. Allow it, or dates won't open in Calendar.app.
 
-To start it at login, add it in System Settings → General → Login Items.
+To have it open whenever you log in, tick **Open at login** at the bottom of
+settings (the gear).
 
 ### Updating
 

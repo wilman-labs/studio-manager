@@ -641,4 +641,140 @@ final class AppModelTests: XCTestCase {
         }
         XCTAssertNil(model.copyConfirmation)
     }
+
+    // MARK: - Open at login
+
+    /// Stands in for System Settings' Login Items.
+    private final class FakeLoginItem: LoginItem {
+        var status: LoginItemStatus = .off
+        /// What registering leads to: on, or waiting for approval.
+        var onRegister: LoginItemStatus = .on
+        var failure: Error?
+        var calls: [String] = []
+        func register() throws {
+            calls.append("register")
+            if let failure { throw failure }
+            status = onRegister
+        }
+        func unregister() throws {
+            calls.append("unregister")
+            if let failure { throw failure }
+            status = .off
+        }
+        func openSettings() { calls.append("settings") }
+    }
+
+    private struct Refused: LocalizedError {
+        var errorDescription: String? { "Operation not permitted" }
+    }
+
+    private func model(loginItem: FakeLoginItem) throws -> AppModel {
+        AppModel(store: EKEventStore(),
+                 mappingStore: TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName))),
+                 calendarSource: ChangingCalendars(all),
+                 makeEventSource: { _ in FakeEventSource(events: []) },
+                 access: .granted,
+                 loginItem: loginItem)
+    }
+
+    func testOpenAtLoginStartsAsTheSystemHasIt() throws {
+        let item = FakeLoginItem()
+        item.status = .on
+        XCTAssertEqual(try model(loginItem: item).opensAtLogin, .on)
+    }
+
+    func testTurningItOnAndOffChangesLoginItems() throws {
+        let item = FakeLoginItem()
+        let model = try model(loginItem: item)
+
+        model.setOpensAtLogin(true)
+        XCTAssertEqual(item.calls, ["register"])
+        XCTAssertEqual(model.opensAtLogin, .on)
+
+        model.setOpensAtLogin(false)
+        XCTAssertEqual(item.calls, ["register", "unregister"])
+        XCTAssertEqual(model.opensAtLogin, .off)
+    }
+
+    func testAChangeMadeInSystemSettingsShowsWhenSettingsOpens() throws {
+        let item = FakeLoginItem()
+        let model = try model(loginItem: item)
+        XCTAssertEqual(model.opensAtLogin, .off)
+
+        item.status = .on
+        model.showingSettings = true
+        XCTAssertEqual(model.opensAtLogin, .on, "the system is the record, not a copy of it")
+    }
+
+    func testARefusalSaysSoAndShowsWhatIsActuallySet() throws {
+        let item = FakeLoginItem()
+        item.failure = Refused()
+        let model = try model(loginItem: item)
+
+        model.setOpensAtLogin(true)
+        XCTAssertEqual(model.opensAtLogin, .off, "the box must not claim a change that didn't happen")
+        XCTAssertEqual(model.loginItemError, "Couldn't change it: Operation not permitted")
+
+        item.failure = nil
+        model.setOpensAtLogin(true)
+        XCTAssertNil(model.loginItemError, "cleared once a change works")
+    }
+
+    func testWaitingForApprovalIsReported() throws {
+        let item = FakeLoginItem()
+        item.onRegister = .needsApproval
+        let model = try model(loginItem: item)
+
+        model.setOpensAtLogin(true)
+        XCTAssertEqual(model.opensAtLogin, .needsApproval)
+        model.openLoginItemsSettings()
+        XCTAssertEqual(item.calls.last, "settings")
+    }
+
+    // MARK: - Asking for calendar access
+
+    private func model(answer: @escaping () async throws -> Bool, reopened: @escaping () -> Void) throws -> AppModel {
+        let store = TierMappingStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
+        var mapping = TierMapping()
+        for (ref, tier) in [(bookings, CalendarTier.confirmed), (first, .firstOption),
+                            (second, .secondOption), (diary, .personal)] {
+            mapping.assign(ref, to: tier)
+        }
+        store.save(mapping)
+        return AppModel(store: EKEventStore(), mappingStore: store,
+                        calendarSource: ChangingCalendars(all),
+                        makeEventSource: { _ in FakeEventSource(events: []) },
+                        access: .notRequested,
+                        loginItem: FakeLoginItem(),
+                        askForAccess: answer,
+                        reopenPanel: reopened)
+    }
+
+    func testGrantingAccessReopensThePanelOnTheDays() async throws {
+        var reopened = 0
+        let model = try model(answer: { true }, reopened: { reopened += 1 })
+
+        await model.requestAccess()
+        XCTAssertEqual(model.access, .granted)
+        XCTAssertFalse(model.days.isEmpty, "the days are read before the panel reopens")
+        XCTAssertEqual(reopened, 1, "the dialog closed the panel, so it must come back")
+    }
+
+    func testRefusingReopensItOnTheNoAccessScreen() async throws {
+        var reopened = 0
+        let model = try model(answer: { false }, reopened: { reopened += 1 })
+
+        await model.requestAccess()
+        XCTAssertEqual(model.access, .denied)
+        XCTAssertEqual(reopened, 1)
+    }
+
+    func testAnErrorStillReopensIt() async throws {
+        var reopened = 0
+        let model = try model(answer: { throw Refused() }, reopened: { reopened += 1 })
+
+        await model.requestAccess()
+        XCTAssertEqual(model.access, .denied)
+        XCTAssertEqual(reopened, 1)
+    }
 }

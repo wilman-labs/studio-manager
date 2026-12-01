@@ -5,6 +5,21 @@ are MAJOR.MINOR.PATCH: bump PATCH for a fix, MINOR for something new or a change
 in behaviour, MAJOR for a change that breaks a saved mapping or an MCP client.
 The build number is the commit count, so it moves on its own.
 
+## 0.8.0, 1 December 2026
+
+### Added
+- Open at login, a checkbox at the bottom of settings. It reads and changes
+  the app's entry in System Settings → Login Items, so a change made there
+  shows here too.
+- A quit button on the calendar access screens. Before access was granted
+  there was no way to quit.
+
+### Changed
+- Answering the calendar access dialog reopens the panel, which the dialog had
+  closed, on the days or on the no-access screen.
+- Light rules separate the calendars, MCP assistants and Open at login in
+  settings.
+
 ## 0.7.0, 1 December 2026
 
 ### Added

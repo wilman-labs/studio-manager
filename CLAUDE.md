@@ -264,6 +264,23 @@ A MenuBarExtra window was seen growing to fit its content and not shrinking
 back, which left a dead region under the footer. Lists fill the space between
 header and footer and scroll inside it.
 
+Every screen has the power button bottom right (`QuitButton`), including the
+ones before calendar access: with no Dock icon or menu, it's the only way out.
+
+macOS's calendar access dialog takes focus and closes the panel.
+`MenuBarPanel.reopen` clicks the app's own status item once the dialog is
+answered, since MenuBarExtra has no API to open its window. It skips the click
+if the panel is already open, which would close it. It finds the item through
+the private `NSStatusBarWindow` class name, so if that changes it finds
+nothing and does nothing.
+
+**Open at login** is `SMAppService.mainApp`, behind `LoginItem` so tests use
+a fake and previews a fixed one. Nothing stores the choice: the checkbox reads
+the system's status, again whenever settings opens, so a change made in System
+Settings shows, and after a change it reads back what actually happened. A
+refusal is shown under it. If macOS wants approval first, it says so and offers
+Login Items.
+
 The icon is drawn in code. The only binaries in the repo are the README's
 pictures in `docs/images`, drawn by `layoutcheck --readme` from an invented
 fortnight with fixed dates (the panel, settings and the footer states): redraw
