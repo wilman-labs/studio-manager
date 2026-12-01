@@ -129,7 +129,7 @@ Studio Manager reads the calendars Calendar.app shows. If yours live in Google,
 iCloud or Exchange, add the account in System Settings → Internet Accounts, or
 subscribe to a feed in Calendar.app with File → New Calendar Subscription.
 
-<img src="docs/images/settings.png" width="340" align="right" alt="The settings screen, with one calendar chosen for each of Confirmed, 1st option, 2nd option and Personal.">
+<img src="docs/images/settings.png" width="340" align="right" alt="The settings screen, with one calendar chosen for each of Confirmed, 1st option, 2nd option and Personal, then the MCP assistants name and Open at login.">
 
 Then give each tier a calendar:
 

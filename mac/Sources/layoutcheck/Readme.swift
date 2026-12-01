@@ -58,10 +58,10 @@ func renderReadme(to dir: URL) {
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     print("rendering README pictures:")
     writeReadmePNG(MappingView()
-                    .frame(width: RootView.panelWidth, height: 640, alignment: .top)
+                    .frame(width: RootView.panelWidth, height: 700, alignment: .top)
                     .background(Color(nsColor: .windowBackgroundColor))
                     .environmentObject(model(true)),
-                   size: CGSize(width: RootView.panelWidth, height: 640),
+                   size: CGSize(width: RootView.panelWidth, height: 700),
                    to: dir.appendingPathComponent("settings.png"))
     writeReadmePNG(MenuBarMockup(model: model(false)),
                    size: MenuBarMockup.size,
