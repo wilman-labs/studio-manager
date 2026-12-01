@@ -346,5 +346,5 @@ Started as a Python CLI, `studio_manager.py`, that fetched webcal feeds and aske
 a local LLM to phrase the answer. Retired in November 2026 along with its setup
 harness `smctl`; both are in git history.
 
-**`.env` at the repo root is unused** but still holds live webcal URLs, which are
-bearer credentials. It is gitignored. David deletes it himself.
+The repo is public under MIT. Nothing from the real diary goes in code,
+fixtures, docs or commit messages: invent names and dates.
