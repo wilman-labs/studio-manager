@@ -33,7 +33,8 @@ and needs no Apple account.
 You need **macOS 14.5 (Sonoma) or later**. Check under Apple menu → About This
 Mac.
 
-### 1. Get Apple's developer tools
+<details>
+<summary><h3>1. Get Apple's developer tools</h3></summary>
 
 Building needs Swift and git. Both come in one free install from Apple, the
 Command Line Tools. You don't need the full Xcode app, and you don't need an
@@ -68,6 +69,8 @@ swift --version
   General → Software Update, or update Xcode from the App Store. If you have
   Xcode installed and it still reports an old version, point Terminal at it:
   `sudo xcode-select -s /Applications/Xcode.app` (asks for your Mac password).
+
+</details>
 
 ### 2. Download and build
 
